@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MOOGEDDON - O Apocalipse das Vacas</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #000; font-family: 'Courier New', monospace;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  #game-container {
+    position: relative; width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    background: #1a0a0a;
+  }
+  #canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    width: 100%; height: 100%;
+    object-fit: contain;
+  }
+  #hud {
+    position: absolute; top: 0; left: 0; right: 0;
+    padding: 8px 12px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none;
+    color: #ff4444; text-shadow: 2px 2px 0 #000;
+    font-weight: bold; font-size: 14px;
+    z-index: 10;
+  }
+  #hud .left, #hud .right { display: flex; flex-direction: column; gap: 4px; }
+  .stat { background: rgba(0,0,0,0.6); padding: 2px 8px; border: 1px solid #ff4444; }
+  #health-bar-bg {
+    width: 120px; height: 14px; background: #300;
+    border: 2px solid #ff4444; margin-top: 2px;
+  }
+  #health-bar { height: 100%; background: #ff2222; width: 100%; transition: width 0.2s; }
+  #ammo-bar-bg {
+    width: 120px; height: 10px; background: #330;
+    border: 2px solid #ffaa00; margin-top: 2px;
+  }
+  #ammo-bar { height: 100%; background: #ffaa00; width: 100%; }
+  #message {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    color: #ff4444; font-size: 28px; font-weight: bold;
+    text-shadow: 3px 3px 0 #000; text-align: center;
+    pointer-events: none; z-index: 20;
+    background: rgba(0,0,0,0.7); padding: 20px 40px;
+    border: 3px solid #ff4444; display: none;
+  }
+  #crosshair {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 20px; height: 20px;
+    pointer-events: none; z-index: 15;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: #ff4444;
+  }
+  #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%); }
+  #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; transform: translateY(-50%); }
+  #controls-mobile {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: 140px; pointer-events: none; z-index: 30; display: none;
+  }
+  #joystick-zone {
+    position: absolute; bottom: 20px; left: 20px;
+    width: 120px; height: 120px; pointer-events: auto;
+  }
+  #joystick-base {
+    width: 120px; height: 120px; border-radius: 50%;
+    background: rgba(255,255,255,0.1);
+    border: 2px solid rgba(255,68,68,0.6); position: relative;
+  }
+  #joystick-knob {
+    width: 50px; height: 50px; border-radius: 50%;
+    background: rgba(255,68,68,0.7);
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    border: 2px solid #fff;
+  }
+  #btn-shoot {
+    position: absolute; bottom: 40px; right: 30px;
+    width: 90px; height: 90px; border-radius: 50%;
+    background: rgba(255,68,68,0.7);
+    border: 3px solid #fff;
+    color: #fff; font-weight: bold; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: auto;
+  }
+  #btn-shoot:active { background: rgba(255,200,0,0.9); }
+  #start-screen {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle, #2a0000, #0a0000);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 100; color: #ff4444; text-align: center; padding: 20px;
+  }
+  #start-screen h1 {
+    font-size: clamp(32px, 8vw, 72px);
+    text-shadow: 4px 4px 0 #000, 0 0 30px #ff0000;
+    letter-spacing: 4px; margin-bottom: 10px;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+  }
+  #start-screen p {
+    font-size: clamp(12px, 3vw, 18px);
+    max-width: 600px; line-height: 1.6;
+    margin: 10px 0; color: #ffaa88;
+  }
+  #start-btn {
+    margin-top: 30px; padding: 16px 48px;
+    font-size: 22px; font-weight: bold;
+    background: #ff2222; color: #fff;
+    border: 3px solid #fff; cursor: pointer;
+    font-family: inherit; letter-spacing: 2px;
+    box-shadow: 0 0 20px #ff0000; transition: all 0.2s;
+  }
+  #start-btn:hover, #start-btn:active { background: #ffaa00; transform: scale(1.05); }
+  .controls-info { margin-top: 20px; font-size: 12px; color: #aa6666; line-height: 1.8; }
+  #damage-flash {
+    position: absolute; inset: 0; background: rgba(255,0,0,0);
+    pointer-events: none; z-index: 25; transition: background 0.1s;
+  }
+  #boss-bar {
+    position: absolute; top: 70px; left: 50%;
+    transform: translateX(-50%);
+    width: 60%; max-width: 500px; display: none; z-index: 20;
+  }
+  #boss-bar .label {
+    color: #ff4444; font-weight: bold; font-size: 14px;
+    text-align: center; text-shadow: 2px 2px 0 #000; margin-bottom: 4px;
+  }
+  #boss-bar-bg { height: 20px; background: #300; border: 3px solid #ff4444; }
+  #boss-bar-fill {
+    height: 100%; background: linear-gradient(90deg, #ff0000, #ff8800);
+    width: 100%; transition: width 0.3s;
+  }
+  #combo-display {
+    position: absolute; top: 120px; left: 50%;
+    transform: translateX(-50%);
+    color: #ffaa00; font-size: 26px; font-weight: bold;
+    text-shadow: 2px 2px 0 #000, 0 0 12px #ff8800; pointer-events: none;
+    z-index: 18; display: none; letter-spacing: 2px;
+  }
+  #combo-display.show { animation: comboPop 0.3s; }
+  @keyframes comboPop {
+    0% { transform: translateX(-50%) scale(1.6); color: #ffff00; }
+    100% { transform: translateX(-50%) scale(1); color: #ffaa00; }
+  }
+  #muzzle-flash {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 160px; height: 160px;
+    background: radial-gradient(circle, rgba(255,220,100,0.95), rgba(255,100,0,0) 65%);
+    border-radius: 50%; pointer-events: none;
+    z-index: 14; opacity: 0; transition: opacity 0.05s;
+  }
+  #muzzle-flash.fire { opacity: 1; }
+  #hitmarker {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 30px; height: 30px;
+    pointer-events: none; z-index: 16;
+    opacity: 0; transition: opacity 0.1s;
+  }
+  #hitmarker.show { opacity: 1; }
+  #hitmarker::before, #hitmarker::after {
+    content: ''; position: absolute;
+    background: #ff0000; box-shadow: 0 0 6px #ff0000;
+  }
+  #hitmarker::before {
+    left: 50%; top: 0; width: 2px; height: 100%;
+    transform: translateX(-50%) rotate(45deg);
+  }
+  #hitmarker::after {
+    top: 50%; left: 0; height: 2px; width: 100%;
+    transform: translateY(-50%) rotate(45deg);
+  }
+  #kill-feed {
+    position: absolute; top: 80px; right: 12px;
+    color: #ffaa00; font-size: 12px; text-align: right;
+    pointer-events: none; z-index: 17;
+    font-weight: bold; text-shadow: 2px 2px 0 #000;
+  }
+  .kill-item { animation: killSlide 0.3s; margin-bottom: 2px; }
+  @keyframes killSlide {
+    0% { transform: translateX(60px); opacity: 0; }
+    100% { transform: translateX(0); opacity: 1; }
+  }
+  #radar {
+    position: absolute; bottom: 8px; left: 50%;
+    transform: translateX(-50%);
+    width: 100px; height: 100px;
+    border-radius: 50%;
+    background: rgba(0,20,0,0.7);
+    border: 2px solid #ff4444;
+    pointer-events: none; z-index: 12;
+    display: none;
+  }
+  #radar canvas { width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="canvas"></canvas>
+  <div id="crosshair"></div>
+  <div id="hitmarker"></div>
+  <div id="muzzle-flash"></div>
+  <div id="damage-flash"></div>
+  <div id="hud">
+    <div class="left">
+      <div class="stat">❤️ VIDA: <span id="health-text">100</span></div>
+      <div id="health-bar-bg"><div id="health-bar"></div></div>
+    </div>
+    <div class="right">
+      <div class="stat">🐄 VACAS: <span id="cow-count">0</span></div>
+      <div class="stat">💀 KILLS: <span id="kill-count">0</span></div>
+      <div class="stat">👑 BOSSES: <span id="boss-count">0</span></div>
+    </div>
+  </div>
+  <div id="kill-feed"></div>
+  <div id="combo-display"></div>
+  <div id="boss-bar">
+    <div class="label" id="boss-label">🐄 VACA COLOSSAL 🐄</div>
+    <div id="boss-bar-bg"><div id="boss-bar-fill"></div></div>
+  </div>
+  <div id="message"></div>
+  <div id="controls-mobile">
+    <div id="joystick-zone">
+      <div id="joystick-base"><div id="joystick-knob"></div></div>
+    </div>
+    <div id="btn-shoot">ATIRAR</div>
+  </div>
+  <div id="start-screen">
+    <h1>MOOGEDDON</h1>
+    <p>O apocalipse das vacas começou. Você está perdido em uma cidade destruída, cercado por vacas zumbis que dominaram o mundo.</p>
+    <p>Sobreviva às ondas. Enfrente bosses colossais. Mas cuidado... o apocalipse é infinito.</p>
+    <button id="start-btn">INICIAR APOCALIPSE</button>
+    <div class="controls-info" id="controls-info"></div>
+  </div>
+</div>
+
+<script>
+// ============ CONFIGURAÇÃO ============
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+const W = 480, H = 320;
+canvas.width = W; canvas.height = H;
+ctx.imageSmoothingEnabled = false;
+
+const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth < 1024);
+document.getElementById('controls-info').innerHTML = isMobile
+  ? '📱 Joystick esquerdo = mover<br>Botão direito = atirar<br>Arraste na tela = girar'
+  : '🖥️ WASD = mover<br>Mouse = olhar / Clique = atirar<br>Shift = sprint<br>E = explosivo<br>ESC = pausar';
+
+// ============ TEXTURAS ============
+function makeTexture(size, drawFn) {
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  drawFn(g, size, size);
+  const img = g.getImageData(0, 0, size, size);
+  return { size, data: new Uint32Array(img.data.buffer), canvas: c };
+}
+function noise(g, w, h, count, colors) {
+  for (let i = 0; i < count; i++) {
+    g.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+    g.fillRect(Math.floor(Math.random() * w), Math.floor(Math.random() * h), 1, 1);
+  }
+}
+
+// ---- PAREDES ----
+const texBrick = makeTexture(64, (g, w, h) => {
+  for (let y = 0; y < h; y += 8) {
+    const rowOff = (Math.floor(y / 8) % 2) * 8;
+    for (let x = -8; x < w; x += 16) {
+      const bx = x + rowOff;
+      const shade = 0.75 + Math.random() * 0.25;
+      g.fillStyle = `rgb(${Math.floor(140*shade)},${Math.floor(70*shade)},${Math.floor(50*shade)})`;
+      g.fillRect(bx, y, 15, 7);
+      g.fillStyle = `rgba(255,180,140,0.25)`; g.fillRect(bx, y, 15, 1);
+      g.fillStyle = `rgba(0,0,0,0.35)`; g.fillRect(bx, y + 6, 15, 1);
+    }
+    g.fillStyle = '#2a1a12'; g.fillRect(0, y + 7, w, 1);
+  }
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = `rgba(30,20,10,${0.2 + Math.random() * 0.2})`;
+    g.beginPath(); g.arc(Math.random()*w, Math.random()*h, 4+Math.random()*6, 0, Math.PI*2); g.fill();
+  }
+  noise(g, w, h, 150, ['rgba(0,0,0,0.3)', 'rgba(255,200,150,0.15)']);
+});
+
+const texWindow = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#5a4a3a'; g.fillRect(0, 0, w, h);
+  noise(g, w, h, 100, ['rgba(0,0,0,0.3)', 'rgba(255,200,150,0.1)']);
+  g.fillStyle = '#3a2a1a'; g.fillRect(6, 6, w-12, h-12);
+  g.fillStyle = '#6a5a4a'; g.fillRect(8, 8, w-16, h-16);
+  g.fillStyle = '#1a2a3a'; g.fillRect(10, 10, w-20, h-20);
+  const grad = g.createLinearGradient(10, 10, w-10, h-10);
+  grad.addColorStop(0, 'rgba(100,150,200,0.4)');
+  grad.addColorStop(0.5, 'rgba(60,90,120,0.2)');
+  grad.addColorStop(1, 'rgba(20,30,50,0.4)');
+  g.fillStyle = grad; g.fillRect(10, 10, w-20, h-20);
+  g.fillStyle = '#3a2a1a';
+  g.fillRect(w/2-1, 10, 2, h-20); g.fillRect(10, h/2-1, w-20, 2);
+  g.strokeStyle = 'rgba(220,230,240,0.8)'; g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(20,15); g.lineTo(35,30); g.lineTo(25,45); g.lineTo(40,50);
+  g.moveTo(35,30); g.lineTo(50,20); g.moveTo(25,45); g.lineTo(15,55);
+  g.stroke();
+  g.fillStyle = '#050510';
+  g.beginPath(); g.moveTo(18,18); g.lineTo(30,28); g.lineTo(24,42); g.lineTo(15,35); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(120,10,10,0.6)';
+  g.beginPath(); g.arc(45, 45, 5, 0, Math.PI*2); g.fill();
+  g.fillRect(42, 48, 2, 6);
+});
+
+const texConcrete = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#6a6a68'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) {
+    const s = 0.85 + Math.random() * 0.25;
+    g.fillStyle = `rgb(${Math.floor(106*s)},${Math.floor(106*s)},${Math.floor(104*s)})`;
+    g.fillRect(x, y, 15, 15);
+    g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x, y+15, 16, 1); g.fillRect(x+15, y, 1, 16);
+    g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(x, y, 15, 1);
+  }
+  g.strokeStyle = 'rgba(20,20,20,0.7)'; g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(10,5); g.lineTo(25,20); g.lineTo(20,40); g.lineTo(35,55);
+  g.moveTo(45,10); g.lineTo(50,30); g.lineTo(40,50);
+  g.stroke();
+  for (let i = 0; i < 6; i++) {
+    g.fillStyle = `rgba(${40+Math.random()*30},${60+Math.random()*30},${30+Math.random()*20},0.35)`;
+    g.beginPath(); g.arc(Math.random()*w, Math.random()*h, 3+Math.random()*5, 0, Math.PI*2); g.fill();
+  }
+  g.fillStyle = 'rgba(180,20,20,0.75)'; g.font = 'bold 22px monospace'; g.fillText('M', 24, 42);
+  noise(g, w, h, 200, ['rgba(0,0,0,0.25)', 'rgba(255,255,255,0.08)']);
+});
+
+const texBloodWall = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#4a2020'; g.fillRect(0, 0, w, h);
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(80,20,20,1)');
+  grad.addColorStop(0.5, 'rgba(120,20,20,0.6)');
+  grad.addColorStop(1, 'rgba(60,15,15,1)');
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 10; i++) {
+    const x = Math.random() * w; const len = 15 + Math.random() * 45;
+    g.fillStyle = `rgba(${140 + Math.random() * 60},10,10,0.8)`;
+    g.fillRect(x, 0, 2 + Math.random() * 2, len);
+    g.beginPath(); g.arc(x+1, len, 2+Math.random()*2, 0, Math.PI*2); g.fill();
+  }
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = `rgba(${100 + Math.random() * 80},10,10,${0.5 + Math.random() * 0.4})`;
+    g.beginPath(); g.arc(Math.random()*w, 20+Math.random()*40, 5+Math.random()*8, 0, Math.PI*2); g.fill();
+  }
+  g.fillStyle = '#ff2222'; g.font = 'bold 30px monospace'; g.fillText('M', 18, 46);
+  g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillText('M', 19, 47);
+});
+
+const texMetal = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#5a6068'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 32) {
+    g.fillStyle = `rgb(${85+Math.random()*15},${90+Math.random()*15},${100+Math.random()*15})`;
+    g.fillRect(x+1, y+1, 30, 14);
+    g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x+1, y+1, 30, 2);
+    g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(x+1, y+13, 30, 2);
+  }
+  for (let y = 4; y < h; y += 16) for (let x = 4; x < w; x += 32) {
+    g.fillStyle = '#3a4048'; g.fillRect(x, y, 2, 2);
+    g.fillStyle = '#9aa0a8'; g.fillRect(x, y, 1, 1);
+  }
+  for (let i = 0; i < 12; i++) {
+    g.fillStyle = `rgba(${140+Math.random()*50},${60+Math.random()*30},20,${0.4+Math.random()*0.3})`;
+    g.beginPath(); g.arc(Math.random()*w, Math.random()*h, 2+Math.random()*4, 0, Math.PI*2); g.fill();
+  }
+  noise(g, w, h, 120, ['rgba(0,0,0,0.3)']);
+});
+
+const wallTextures = [texBrick, texWindow, texConcrete, texBloodWall, texMetal];
+
+// ---- CHÃO ----
+const texAsphalt = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#2a2a2e'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 800; i++) {
+    const s = 30 + Math.random() * 30;
+    g.fillStyle = `rgb(${s},${s},${s+2})`;
+    g.fillRect(Math.random()*w, Math.random()*h, 1, 1);
+  }
+  g.fillStyle = '#0a0a0c';
+  for (let i = 0; i < 3; i++) {
+    g.beginPath(); g.arc(Math.random()*w, Math.random()*h, 3+Math.random()*4, 0, Math.PI*2); g.fill();
+  }
+});
+
+const texSidewalk = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#8a8a80'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) {
+    const s = 0.9 + Math.random() * 0.2;
+    g.fillStyle = `rgb(${Math.floor(138*s)},${Math.floor(138*s)},${Math.floor(128*s)})`;
+    g.fillRect(x+1, y+1, 14, 14);
+    g.fillStyle = 'rgba(40,40,40,0.5)'; g.fillRect(x, y, 16, 1); g.fillRect(x, y, 1, 16);
+  }
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = `rgba(40,30,20,${0.3+Math.random()*0.3})`;
+    g.beginPath(); g.arc(Math.random()*w, Math.random()*h, 2+Math.random()*5, 0, Math.PI*2); g.fill();
+  }
+});
+
+const texRoadLine = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#2a2a2e'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 600; i++) {
+    const s = 30 + Math.random() * 30;
+    g.fillStyle = `rgb(${s},${s},${s+2})`;
+    g.fillRect(Math.random()*w, Math.random()*h, 1, 1);
+  }
+  g.fillStyle = '#c8a010';
+  g.fillRect(29, 4, 6, 20); g.fillRect(29, 40, 6, 24);
+});
+
+const texRoadLineH = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#2a2a2e'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 600; i++) {
+    const s = 30 + Math.random() * 30;
+    g.fillStyle = `rgb(${s},${s},${s+2})`;
+    g.fillRect(Math.random()*w, Math.random()*h, 1, 1);
+  }
+  g.fillStyle = '#c8a010';
+  g.fillRect(4, 29, 20, 6); g.fillRect(40, 29, 24, 6);
+});
+
+const texCross = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#2a2a2e'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 700; i++) {
+    const s = 30 + Math.random() * 30;
+    g.fillStyle = `rgb(${s},${s},${s+2})`;
+    g.fillRect(Math.random()*w, Math.random()*h, 1, 1);
+  }
+  g.fillStyle = 'rgba(0,0,0,0.3)';
+  g.fillRect(0, 30, 64, 4); g.fillRect(30, 0, 4, 64);
+});
+
+const texDeadGrass = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#3a3a22'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 400; i++) {
+    const s = 40 + Math.random() * 30;
+    g.fillStyle = `rgb(${s+20},${s+15},${s})`;
+    g.fillRect(Math.random()*w, Math.random()*h, 1, 1);
+  }
+  for (let i = 0; i < 60; i++) {
+    const x = Math.random()*w, y = Math.random()*h;
+    g.fillStyle = Math.random() > 0.5 ? '#5a5a30' : '#4a4a25';
+    g.fillRect(x, y, 1, 3); g.fillRect(x+1, y-1, 1, 3);
+  }
+});
+
+const texBloodFloor = makeTexture(64, (g, w, h) => {
+  g.fillStyle = '#3a1010'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = `rgba(${100+Math.random()*80},10,10,${0.6+Math.random()*0.3})`;
+    g.beginPath(); g.arc(Math.random()*w, Math.random()*h, 4+Math.random()*8, 0, Math.PI*2); g.fill();
+  }
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = 'rgba(180,20,20,0.8)';
+    g.fillRect(Math.random()*w, Math.random()*h, 1+Math.random()*2, 1+Math.random()*2);
+  }
+});
+
+const floorTextures = [texAsphalt, texSidewalk, texRoadLine, texDeadGrass, texBloodFloor, texRoadLineH, texCross];
+
+// ============ CIDADE ============
+const MAP_SIZE = 64;
+const map = [];
+const mapFloor = [];
+
+function generateCity() {
+  for (let y = 0; y < MAP_SIZE; y++) {
+    map[y] = new Array(MAP_SIZE).fill(0);
+    mapFloor[y] = new Array(MAP_SIZE).fill(0);
+  }
+  const BLOCK = 9, ROAD = 3, CELL = BLOCK + ROAD;
+  for (let y = 0; y < MAP_SIZE; y++) {
+    for (let x = 0; x < MAP_SIZE; x++) {
+      const cx = x % CELL, cy = y % CELL;
+      const inRoadX = cx < ROAD, inRoadY = cy < ROAD;
+      if (inRoadX && inRoadY) mapFloor[y][x] = 6;
+      else if (inRoadX) mapFloor[y][x] = 2;
+      else if (inRoadY) mapFloor[y][x] = 5;
+      else {
+        const cxl = cx - ROAD, cyl = cy - ROAD;
+        if (cxl < 1 || cyl < 1 || cxl >= BLOCK - 1 || cyl >= BLOCK - 1) mapFloor[y][x] = 1;
+        else mapFloor[y][x] = 3;
+      }
+    }
+  }
+  for (let by = 0; by < MAP_SIZE; by += CELL) {
+    for (let bx = 0; bx < MAP_SIZE; bx += CELL) {
+      const bxStart = bx + ROAD + 1, byStart = by + ROAD + 1;
+      const bxEnd = bx + CELL - 1, byEnd = by + CELL - 1;
+      if (bxEnd >= MAP_SIZE || byEnd >= MAP_SIZE) continue;
+      const roll = Math.random();
+      if (roll < 0.75) {
+        const splitX = Math.random() < 0.5;
+        if (splitX && (bxEnd - bxStart) >= 4) {
+          const mid = bxStart + Math.floor((bxEnd - bxStart) / 2);
+          buildBuilding(bxStart, byStart, mid - 1, byEnd);
+          buildBuilding(mid + 1, byStart, bxEnd, byEnd);
+          for (let y = byStart; y <= byEnd; y++) { map[y][mid] = 0; mapFloor[y][mid] = 0; }
+        } else {
+          buildBuilding(bxStart, byStart, bxEnd, byEnd);
+        }
+      } else if (roll < 0.9) {
+        for (let y = byStart; y <= byEnd; y++) for (let x = bxStart; x <= bxEnd; x++) {
+          if (y === byStart || y === byEnd || x === bxStart || x === bxEnd) map[y][x] = 3;
+          else mapFloor[y][x] = 3;
+        }
+      }
+    }
+  }
+  for (let i = 0; i < MAP_SIZE; i++) {
+    map[0][i] = 1; map[MAP_SIZE-1][i] = 1;
+    map[i][0] = 1; map[i][MAP_SIZE-1] = 1;
+  }
+  const spawnBlock = Math.floor(MAP_SIZE / 2 / CELL) * CELL;
+  const spawnX = spawnBlock, spawnY = spawnBlock;
+  for (let y = spawnY - 2; y <= spawnY + ROAD + 2; y++)
+    for (let x = spawnX - 2; x <= spawnX + ROAD + 2; x++)
+      if (x > 0 && x < MAP_SIZE - 1 && y > 0 && y < MAP_SIZE - 1) map[y][x] = 0;
+  return { spawnX: spawnX + 1, spawnY: spawnY + 1 };
+}
+
+function buildBuilding(x1, y1, x2, y2) {
+  if (x2 - x1 < 2 || y2 - y1 < 2) return;
+  const wallType = 1 + Math.floor(Math.random() * 5);
+  for (let y = y1; y <= y2; y++)
+    for (let x = x1; x <= x2; x++)
+      if (y === y1 || y === y2 || x === x1 || x === x2) map[y][x] = wallType;
+  if (Math.random() < 0.7) {
+    const side = Math.floor(Math.random() * 4);
+    let px, py;
+    if (side === 0) { px = x1 + Math.floor((x2 - x1) / 2); py = y1; }
+    else if (side === 1) { px = x1 + Math.floor((x2 - x1) / 2); py = y2; }
+    else if (side === 2) { px = x1; py = y1 + Math.floor((y2 - y1) / 2); }
+    else { px = x2; py = y1 + Math.floor((y2 - y1) / 2); }
+    map[py][px] = 0; mapFloor[py][px] = 0;
+  }
+}
+
+const spawnInfo = generateCity();
+
+// ============ PLAYER ============
+const player = {
+  x: spawnInfo.spawnX + 0.5,
+  y: spawnInfo.spawnY + 0.5,
+  dirX: 1, dirY: 0,
+  planeX: 0, planeY: 0.66,
+  health: 100,
+  maxHealth: 100,
+  score: 0,
+  kills: 0,
+  bossKills: 0,
+  rotSpeed: 0.04,
+  moveSpeed: 0.075,
+  sprintMultiplier: 1.7,
+  stamina: 100,
+  maxStamina: 100,
+  bobPhase: 0,
+  recoil: 0,
+  comboCount: 0,
+  comboTimer: 0,
+  screenShake: 0,
+  hurtFlash: 0
+};
+
+// ============ SPAWN PRÓXIMO AO JOGADOR ============
+const cows = [];
+let currentWave = 0;
+const WAVE_SIZE = 10;
+
+// Encontra posição livre próxima do jogador (entre minDist e maxDist)
+function findSpawnNearPlayer(minDist, maxDist) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = minDist + Math.random() * (maxDist - minDist);
+    const x = player.x + Math.cos(angle) * dist;
+    const y = player.y + Math.sin(angle) * dist;
+    const cx = Math.floor(x), cy = Math.floor(y);
+    if (cx < 1 || cx >= MAP_SIZE - 1 || cy < 1 || cy >= MAP_SIZE - 1) continue;
+    if (map[cy][cx] !== 0) continue;
+    // Verificar vizinhos para garantir que não está dentro de parede
+    if (map[cy][cx - 1] !== 0 && map[cy][cx + 1] !== 0 && map[cy - 1][cx] !== 0 && map[cy + 1][cx] !== 0) continue;
+    return { x, y };
+  }
+  // Fallback: tentar mais longe
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = maxDist + Math.random() * 5;
+    const x = player.x + Math.cos(angle) * dist;
+    const y = player.y + Math.sin(angle) * dist;
+    const cx = Math.floor(x), cy = Math.floor(y);
+    if (cx < 1 || cx >= MAP_SIZE - 1 || cy < 1 || cy >= MAP_SIZE - 1) continue;
+    if (map[cy][cx] !== 0) continue;
+    return { x, y };
+  }
+  // Último recurso
+  return { x: player.x + 3, y: player.y };
+}
+
+function spawnWave() {
+  currentWave++;
+  const count = WAVE_SIZE + Math.floor(currentWave * 2);
+  // Spawn perto do jogador: entre 4 e 10 unidades
+  const minSpawnDist = 4 + Math.random() * 2;
+  const maxSpawnDist = 8 + Math.random() * 3;
+  for (let i = 0; i < count; i++) {
+    const pos = findSpawnNearPlayer(minSpawnDist, maxSpawnDist);
+    const isBig = Math.random() < 0.15 && currentWave >= 2;
+    cows.push({
+      x: pos.x, y: pos.y,
+      health: isBig ? 60 : 25,
+      maxHealth: isBig ? 60 : 25,
+      alive: true,
+      type: isBig ? 'big' : 'normal',
+      speed: (isBig ? 0.015 : 0.025) + Math.random() * 0.015,
+      attackCooldown: 0,
+      hitFlash: 0,
+      sprite: Math.floor(Math.random() * 4),
+      wanderTimer: 0,
+      wanderDir: Math.random() * Math.PI * 2,
+      knockbackX: 0, knockbackY: 0,
+      size: isBig ? 1.2 : 0.85
+    });
+  }
+  showMessage(`🌊 ONDA ${currentWave} 🌊`, 1500);
+  updateHUD();
+}
+
+// ============ BOSSES (MÚLTIPLOS TIPOS) ============
+let boss = null;
+let bossActive = false;
+let bossProjectiles = [];
+let bossIndex = 0;
+
+const BOSS_TYPES = [
+  {
+    name: 'VACA COLOSSAL',
+    emoji: '🐄',
+    health: 600,
+    speed: 0.012,
+    size: 2.8,
+    color: '#e8e0d8',
+    projectileCount: 3,
+    projectileSpeed: 0.18,
+    chargeSpeed: 3.5,
+    chargeCooldown: 150,
+    chargeTimer: 45,
+    attackCooldown: 70,
+    attackRange: 13,
+    contactDamage: 20,
+    label: '🐄 VACA COLOSSAL 🐄',
+    sprite: null // será setado depois
+  },
+  {
+    name: 'VACA RADIOATIVA',
+    emoji: '☢️',
+    health: 800,
+    speed: 0.015,
+    size: 2.5,
+    color: '#b0ff88',
+    projectileCount: 5,
+    projectileSpeed: 0.22,
+    chargeSpeed: 4.2,
+    chargeCooldown: 120,
+    chargeTimer: 50,
+    attackCooldown: 55,
+    attackRange: 15,
+    contactDamage: 25,
+    label: '☢️ VACA RADIOATIVA ☢️',
+    sprite: null
+  },
+  {
+    name: 'VACA DEMÔNIO',
+    emoji: '😈',
+    health: 1000,
+    speed: 0.018,
+    size: 3.0,
+    color: '#ff6060',
+    projectileCount: 7,
+    projectileSpeed: 0.25,
+    chargeSpeed: 5.0,
+    chargeCooldown: 100,
+    chargeTimer: 55,
+    attackCooldown: 45,
+    attackRange: 17,
+    contactDamage: 30,
+    label: '😈 VACA DEMÔNIO 😈',
+    sprite: null
+  }
+];
+
+// ============ SPRITES ============
+function makeCowSprite(variant) {
+  return makeTexture(64, (g, w, h) => {
+    const bodyColors = ['#ffffff', '#f5ecd8', '#e8d8c8', '#fafafa'];
+    const spotColors = ['#1a1a1a', '#221111', '#2a1a1a', '#111111'];
+    const bc = bodyColors[variant % bodyColors.length];
+    const sc = spotColors[variant % spotColors.length];
+
+    g.fillStyle = bc;
+    g.fillRect(14, 26, 36, 22);
+    g.fillRect(12, 28, 40, 18);
+    g.fillStyle = 'rgba(255,240,220,0.6)';
+    g.fillRect(16, 42, 32, 4);
+    g.fillStyle = sc;
+    g.fillRect(16, 30, 10, 8);
+    g.fillRect(40, 32, 8, 10);
+    g.fillRect(24, 40, 6, 6);
+
+    g.fillStyle = 'rgba(200,190,180,0.9)';
+    g.fillRect(14, 46, 7, 12);
+    g.fillRect(43, 46, 7, 12);
+    g.fillStyle = bc;
+    g.fillRect(20, 48, 8, 12);
+    g.fillRect(36, 48, 8, 12);
+    g.fillStyle = '#2a1a10';
+    g.fillRect(14, 56, 7, 4);
+    g.fillRect(43, 56, 7, 4);
+    g.fillRect(20, 58, 8, 4);
+    g.fillRect(36, 58, 8, 4);
+
+    g.fillStyle = bc;
+    g.fillRect(24, 22, 16, 8);
+    g.fillRect(18, 8, 28, 18);
+    g.fillRect(20, 6, 24, 4);
+    g.fillStyle = 'rgba(255,255,255,0.3)';
+    g.fillRect(22, 8, 20, 3);
+
+    g.fillStyle = bc;
+    g.fillRect(6, 10, 12, 10);
+    g.fillStyle = 'rgba(220,160,160,0.7)';
+    g.fillRect(8, 12, 8, 6);
+    g.fillStyle = bc;
+    g.fillRect(46, 10, 12, 10);
+    g.fillStyle = 'rgba(220,160,160,0.7)';
+    g.fillRect(48, 12, 8, 6);
+
+    g.fillStyle = '#e8e0d0';
+    g.fillRect(16, 0, 4, 8);
+    g.fillRect(14, 2, 4, 4);
+    g.fillRect(44, 0, 4, 8);
+    g.fillRect(46, 2, 4, 4);
+    g.fillStyle = '#8a8070';
+    g.fillRect(14, 2, 2, 2);
+    g.fillRect(48, 2, 2, 2);
+
+    g.fillStyle = '#ffb8b8';
+    g.fillRect(20, 16, 24, 12);
+    g.fillStyle = '#ffc8c8';
+    g.fillRect(22, 15, 20, 3);
+    g.fillStyle = '#e89090';
+    g.fillRect(22, 26, 20, 3);
+    g.fillStyle = '#3a1010';
+    g.fillRect(24, 20, 5, 5);
+    g.fillRect(35, 20, 5, 5);
+    g.fillStyle = '#1a0505';
+    g.fillRect(25, 21, 3, 3);
+    g.fillRect(36, 21, 3, 3);
+    g.fillStyle = '#8a0000';
+    g.fillRect(28, 28, 8, 4);
+    g.fillStyle = '#ff2222';
+    g.fillRect(30, 30, 3, 4);
+
+    g.fillStyle = '#0a0a0a';
+    g.fillRect(20, 8, 10, 10);
+    g.fillRect(34, 8, 10, 10);
+    g.fillStyle = '#ff0000';
+    g.fillRect(21, 9, 8, 8);
+    g.fillRect(35, 9, 8, 8);
+    g.fillStyle = '#ffff00';
+    g.fillRect(23, 11, 4, 4);
+    g.fillRect(37, 11, 4, 4);
+    g.fillStyle = '#000';
+    g.fillRect(24, 12, 2, 2);
+    g.fillRect(38, 12, 2, 2);
+
+    g.strokeStyle = 'rgba(255,0,0,0.7)'; g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(19, 10); g.lineTo(16, 8);
+    g.moveTo(30, 10); g.lineTo(32, 7);
+    g.moveTo(34, 10); g.lineTo(32, 7);
+    g.moveTo(45, 10); g.lineTo(48, 8);
+    g.stroke();
+
+    g.fillStyle = '#aa0000';
+    g.fillRect(26, 32, 8, 8);
+    g.fillRect(20, 30, 4, 6);
+    g.fillStyle = '#ff2222';
+    g.fillRect(28, 34, 2, 5);
+    g.fillStyle = 'rgba(120,20,20,0.8)';
+    g.fillRect(40, 14, 2, 6);
+    g.fillRect(22, 40, 2, 4);
+
+    g.fillStyle = '#ffb0b0';
+    g.fillRect(28, 42, 8, 6);
+    g.fillStyle = '#e09090';
+    g.fillRect(29, 46, 2, 3);
+    g.fillRect(32, 46, 2, 3);
+    g.fillRect(34, 46, 2, 3);
+
+    g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1;
+    g.strokeRect(18, 6, 28, 20);
+    g.strokeRect(14, 26, 36, 22);
+  });
+}
+
+const cowSprites = [makeCowSprite(0), makeCowSprite(1), makeCowSprite(2), makeCowSprite(3)];
+
+const bigCowSprite = makeTexture(64, (g, w, h) => {
+  const bc = '#e8d8c0';
+  const sc = '#1a1a1a';
+  g.fillStyle = bc;
+  g.fillRect(12, 24, 40, 24);
+  g.fillStyle = sc;
+  g.fillRect(16, 28, 12, 10);
+  g.fillRect(38, 30, 10, 12);
+  g.fillStyle = bc;
+  g.fillRect(16, 4, 32, 22);
+  g.fillRect(4, 8, 14, 12);
+  g.fillRect(46, 8, 14, 12);
+  g.fillStyle = 'rgba(220,160,160,0.7)';
+  g.fillRect(6, 10, 10, 8);
+  g.fillRect(48, 10, 10, 8);
+  g.fillStyle = '#d8d0c0';
+  g.fillRect(14, 0, 5, 10);
+  g.fillRect(45, 0, 5, 10);
+  g.fillStyle = '#ffa8a8';
+  g.fillRect(18, 14, 28, 14);
+  g.fillStyle = '#3a1010';
+  g.fillRect(22, 18, 6, 6);
+  g.fillRect(36, 18, 6, 6);
+  g.fillStyle = '#1a0505';
+  g.fillRect(23, 19, 4, 4);
+  g.fillRect(37, 19, 4, 4);
+  g.fillStyle = '#8a0000';
+  g.fillRect(26, 28, 12, 4);
+  g.fillStyle = '#ff2222';
+  g.fillRect(28, 30, 8, 4);
+  g.fillStyle = '#000';
+  g.fillRect(18, 6, 12, 12);
+  g.fillRect(34, 6, 12, 12);
+  g.fillStyle = '#ff0000';
+  g.fillRect(19, 7, 10, 10);
+  g.fillRect(35, 7, 10, 10);
+  g.fillStyle = '#ffff00';
+  g.fillRect(22, 9, 5, 5);
+  g.fillRect(38, 9, 5, 5);
+  g.fillStyle = '#000';
+  g.fillRect(24, 11, 3, 3);
+  g.fillRect(40, 11, 3, 3);
+  g.fillStyle = bc;
+  g.fillRect(12, 48, 10, 14);
+  g.fillRect(42, 48, 10, 14);
+  g.fillStyle = '#2a1a10';
+  g.fillRect(12, 58, 10, 4);
+  g.fillRect(42, 58, 10, 4);
+  g.fillStyle = '#aa0000';
+  g.fillRect(28, 34, 10, 10);
+  g.fillStyle = '#ff2222';
+  g.fillRect(30, 36, 5, 6);
+  g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1;
+  g.strokeRect(16, 4, 32, 22);
+  g.strokeRect(12, 24, 40, 24);
+});
+
+// Fábrica de sprite de boss por tipo
+function makeBossSprite(typeIdx) {
+  const type = BOSS_TYPES[typeIdx];
+  return makeTexture(64, (g, w, h) => {
+    const bc = type.color;
+    const isRadioactive = typeIdx === 1;
+    const isDemon = typeIdx === 2;
+
+    // Corpo
+    g.fillStyle = bc;
+    g.fillRect(2, 14, 60, 42);
+    g.fillStyle = 'rgba(0,0,0,0.2)';
+    g.fillRect(2, 48, 60, 8);
+
+    // Manchas
+    g.fillStyle = isRadioactive ? '#2a5a10' : (isDemon ? '#600' : '#151515');
+    g.fillRect(8, 20, 16, 14);
+    g.fillRect(38, 26, 18, 16);
+    g.fillRect(48, 18, 10, 12);
+
+    // Cabeça
+    g.fillStyle = bc;
+    g.fillRect(14, 0, 36, 24);
+
+    // Orelhas
+    g.fillRect(6, 6, 10, 12);
+    g.fillRect(48, 6, 10, 12);
+    g.fillStyle = isDemon ? '#800' : 'rgba(220,160,160,0.7)';
+    g.fillRect(8, 8, 6, 8);
+    g.fillRect(50, 8, 6, 8);
+
+    // Focinho
+    g.fillStyle = isRadioactive ? '#a0ff60' : (isDemon ? '#ff5050' : '#ff9090');
+    g.fillRect(20, 14, 24, 12);
+    g.fillStyle = '#3a1010';
+    g.fillRect(24, 18, 6, 5);
+    g.fillRect(34, 18, 6, 5);
+    g.fillStyle = '#1a0505';
+    g.fillRect(25, 19, 4, 3);
+    g.fillRect(35, 19, 4, 3);
+
+    // Olhos gigantes
+    g.fillStyle = '#000';
+    g.fillRect(18, 4, 11, 11);
+    g.fillRect(35, 4, 11, 11);
+    g.fillStyle = isRadioactive ? '#00ff00' : (isDemon ? '#ff00ff' : '#ff0000');
+    g.fillRect(19, 5, 9, 9);
+    g.fillRect(36, 5, 9, 9);
+    g.fillStyle = '#ffff00';
+    g.fillRect(22, 7, 4, 4);
+    g.fillRect(39, 7, 4, 4);
+    g.fillStyle = '#000';
+    g.fillRect(23, 9, 3, 3);
+    g.fillRect(40, 9, 3, 3);
+
+    // Chifres enormes
+    g.fillStyle = isDemon ? '#400' : '#c8c8c0';
+    g.fillRect(12, 0, 8, 10);
+    g.fillRect(44, 0, 8, 10);
+    g.fillStyle = isDemon ? '#200' : '#909088';
+    g.fillRect(12, 0, 8, 2);
+    g.fillRect(44, 0, 8, 2);
+
+    // Pernas
+    g.fillStyle = bc;
+    g.fillRect(6, 50, 14, 14);
+    g.fillRect(44, 50, 14, 14);
+    g.fillStyle = '#2a1a1a';
+    g.fillRect(6, 58, 14, 6);
+    g.fillRect(44, 58, 14, 6);
+
+    // Sangue
+    g.fillStyle = isRadioactive ? '#00aa00' : '#aa0000';
+    g.fillRect(28, 36, 12, 16);
+    g.fillRect(10, 24, 8, 12);
+    g.fillStyle = isRadioactive ? '#00ff00' : '#ff2222';
+    g.fillRect(30, 38, 5, 8);
+
+    // Aura
+    g.strokeStyle = isRadioactive ? 'rgba(0,255,0,0.7)' : (isDemon ? 'rgba(255,0,255,0.7)' : 'rgba(255,0,0,0.6)');
+    g.lineWidth = 2;
+    g.strokeRect(1, 1, 62, 62);
+
+    // Coroa de espinhos
+    g.fillStyle = isDemon ? '#400' : '#600';
+    for (let i = 0; i < 5; i++) {
+      g.beginPath();
+      g.moveTo(14 + i * 8, 0); g.lineTo(18 + i * 8, -4); g.lineTo(22 + i * 8, 0);
+      g.closePath(); g.fill();
+    }
+
+    // Detalhe radioativo
+    if (isRadioactive) {
+      g.fillStyle = '#00ff00';
+      g.font = 'bold 12px monospace';
+      g.fillText('☢', 26, 58);
+    }
+    if (isDemon) {
+      g.fillStyle = '#ff00ff';
+      g.font = 'bold 12px monospace';
+      g.fillText('✷', 26, 58);
+    }
+  });
+}
+
+for (let i = 0; i < BOSS_TYPES.length; i++) {
+  BOSS_TYPES[i].sprite = makeBossSprite(i);
+}
+
+const projectileSprite = makeTexture(32, (g, w, h) => {
+  g.fillStyle = '#ff2222';
+  g.beginPath(); g.arc(16, 16, 12, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffaa00';
+  g.beginPath(); g.arc(16, 16, 8, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffff00';
+  g.beginPath(); g.arc(16, 16, 4, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 2;
+  g.stroke();
+});
+
+const projectileSpriteRadioactive = makeTexture(32, (g, w, h) => {
+  g.fillStyle = '#00ff00';
+  g.beginPath(); g.arc(16, 16, 12, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#88ff44';
+  g.beginPath(); g.arc(16, 16, 8, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffff88';
+  g.beginPath(); g.arc(16, 16, 4, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(0,255,0,0.8)'; g.lineWidth = 2;
+  g.stroke();
+});
+
+const projectileSpriteDemon = makeTexture(32, (g, w, h) => {
+  g.fillStyle = '#ff00ff';
+  g.beginPath(); g.arc(16, 16, 12, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ff88ff';
+  g.beginPath(); g.arc(16, 16, 8, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffff88';
+  g.beginPath(); g.arc(16, 16, 4, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,0,255,0.8)'; g.lineWidth = 2;
+  g.stroke();
+});
+
+// ============ PARTÍCULAS ============
+const bloodParticles = [];
+function spawnBloodParticles(x, y, count) {
+  for (let i = 0; i < count; i++) {
+    bloodParticles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: (Math.random() - 0.5) * 0.3,
+      life: 30 + Math.random() * 30,
+      size: 0.1 + Math.random() * 0.15
+    });
+  }
+}
+
+const bloodDecals = [];
+function addBloodDecal(x, y) {
+  bloodDecals.push({ x, y, size: 0.5 + Math.random() * 0.5 });
+  if (bloodDecals.length > 100) bloodDecals.shift();
+  const cx = Math.floor(x), cy = Math.floor(y);
+  if (cx > 0 && cx < MAP_SIZE && cy > 0 && cy < MAP_SIZE) {
+    mapFloor[cy][cx] = 4;
+  }
+}
+
+// ============ SPAWN DE BOSS ============
+function spawnBoss() {
+  // Escolher tipo de boss baseado no índice
+  const typeIdx = bossIndex % BOSS_TYPES.length;
+  const type = BOSS_TYPES[typeIdx];
+
+  // Spawn perto do jogador (entre 8 e 14 unidades para não aparecer em cima)
+  const pos = findSpawnNearPlayer(8, 14);
+
+  boss = {
+    x: pos.x, y: pos.y,
+    health: type.health,
+    maxHealth: type.health,
+    alive: true,
+    type: type,
+    typeIdx: typeIdx,
+    speed: type.speed,
+    attackCooldown: 0,
+    hitFlash: 0,
+    size: type.size,
+    chargeTimer: 0,
+    chargeCooldown: type.chargeCooldown,
+    chargeDir: { x: 0, y: 0 },
+    knockbackX: 0, knockbackY: 0
+  };
+  bossActive = true;
+  bossIndex++;
+  document.getElementById('boss-label').textContent = type.label;
+  document.getElementById('boss-bar').style.display = 'block';
+  document.getElementById('boss-bar-fill').style.width = '100%';
+  showMessage(`${type.emoji} ${type.name} DESPERTOU! ${type.emoji}`, 2500);
+  player.screenShake = 25;
+  // Tocar um aviso visual
+  addKillFeed(`👑 ${type.name} apareceu!`);
+}
+
+// ============ INPUT ============
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === 'Escape') paused = !paused;
+  if (e.key.toLowerCase() === 'e') useExplosive();
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+canvas.addEventListener('mousemove', e => {
+  if (isMobile) return;
+  if (document.pointerLockElement === canvas) rotatePlayer(e.movementX * 0.003);
+});
+canvas.addEventListener('click', () => {
+  if (!isMobile && document.pointerLockElement !== canvas) {
+    canvas.requestPointerLock();
+  } else {
+    shoot();
+  }
+});
+
+let touchLook = null;
+let joystickActive = false;
+let joystickDX = 0, joystickDY = 0;
+const joystickZone = document.getElementById('joystick-zone');
+const joystickKnob = document.getElementById('joystick-knob');
+const btnShoot = document.getElementById('btn-shoot');
+
+function setupTouch() {
+  if (!isMobile) return;
+  document.getElementById('controls-mobile').style.display = 'block';
+  joystickZone.addEventListener('touchstart', e => { e.preventDefault(); joystickActive = true; }, { passive: false });
+  joystickZone.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!joystickActive) return;
+    const rect = joystickZone.getBoundingClientRect();
+    const t = e.touches[0];
+    let dx = t.clientX - (rect.left + rect.width / 2);
+    let dy = t.clientY - (rect.top + rect.height / 2);
+    const maxR = rect.width / 2 - 25;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) { dx = dx / dist * maxR; dy = dy / dist * maxR; }
+    joystickDX = dx / maxR; joystickDY = dy / maxR;
+    joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  }, { passive: false });
+  joystickZone.addEventListener('touchend', e => {
+    e.preventDefault();
+    joystickActive = false; joystickDX = 0; joystickDY = 0;
+    joystickKnob.style.transform = 'translate(-50%, -50%)';
+  }, { passive: false });
+  btnShoot.addEventListener('touchstart', e => { e.preventDefault(); shoot(); }, { passive: false });
+  canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    for (const t of e.touches) {
+      if (t.clientX > window.innerWidth / 2) touchLook = { id: t.identifier, lastX: t.clientX };
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!touchLook) return;
+    for (const t of e.touches) {
+      if (t.identifier === touchLook.id) {
+        const dx = t.clientX - touchLook.lastX;
+        touchLook.lastX = t.clientX;
+        rotatePlayer(dx * 0.008);
+      }
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchend', e => { e.preventDefault(); touchLook = null; }, { passive: false });
+}
+
+function rotatePlayer(angle) {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const oldDirX = player.dirX;
+  player.dirX = player.dirX * cos - player.dirY * sin;
+  player.dirY = oldDirX * sin + player.dirY * cos;
+  const oldPlaneX = player.planeX;
+  player.planeX = player.planeX * cos - player.planeY * sin;
+  player.planeY = oldPlaneX * sin + player.planeY * cos;
+}
+
+// ============ SHOOTING ============
+let shootCooldown = 0;
+let muzzleFlashTimer = 0;
+const muzzleEl = document.getElementById('muzzle-flash');
+const hitmarkerEl = document.getElementById('hitmarker');
+const killFeedEl = document.getElementById('kill-feed');
+
+function shoot() {
+  if (shootCooldown > 0) return;
+  shootCooldown = 3.5;
+  player.recoil = 6;
+  muzzleEl.classList.add('fire');
+  muzzleFlashTimer = 3;
+  player.screenShake = Math.max(player.screenShake, 2);
+
+  const dirX = player.dirX, dirY = player.dirY;
+  let hitTarget = null;
+  let minDist = 24;
+
+  for (const cow of cows) {
+    if (!cow.alive) continue;
+    const dx = cow.x - player.x, dy = cow.y - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > minDist) continue;
+    const angle = Math.atan2(dy, dx) - Math.atan2(dirY, dirX);
+    let diff = angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) < 0.3) { hitTarget = cow; minDist = dist; }
+  }
+  if (boss && boss.alive) {
+    const dx = boss.x - player.x, dy = boss.y - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < minDist) {
+      const angle = Math.atan2(dy, dx) - Math.atan2(dirY, dirX);
+      let diff = angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) < 0.4) { hitTarget = boss; minDist = dist; }
+    }
+  }
+
+  if (hitTarget) {
+    const damage = hitTarget === boss ? 20 : 35;
+    hitTarget.health -= damage;
+    hitTarget.hitFlash = 6;
+    const dx = hitTarget.x - player.x, dy = hitTarget.y - player.y;
+    const d = Math.hypot(dx, dy) || 1;
+    hitTarget.knockbackX += (dx / d) * 0.3;
+    hitTarget.knockbackY += (dy / d) * 0.3;
+    spawnBloodParticles(hitTarget.x, hitTarget.y, 6);
+    hitmarkerEl.classList.add('show');
+    setTimeout(() => hitmarkerEl.classList.remove('show'), 100);
+
+    if (hitTarget.health <= 0) {
+      hitTarget.alive = false;
+      addBloodDecal(hitTarget.x, hitTarget.y);
+      spawnBloodParticles(hitTarget.x, hitTarget.y, 15);
+      if (hitTarget === boss) {
+        bossActive = false;
+        const type = hitTarget.type;
+        document.getElementById('boss-bar').style.display = 'none';
+        player.bossKills++;
+        player.score += 1000 * (hitTarget.typeIdx + 1);
+        addKillFeed(`👑 ${type.name} ELIMINADA!`);
+        showMessage(`${type.emoji} ${type.name} DERROTADA! ${type.emoji}`, 2000);
+        updateHUD();
+        // Após boss, spawna nova onda e depois outro boss
+        setTimeout(() => {
+          if (gameStarted) {
+            currentWave++;
+            // Spawnar onda + próximo boss mais rápido
+            spawnWave();
+            // Próximo boss depois de 8 segundos
+            setTimeout(() => {
+              if (gameStarted && !boss && !bossActive) {
+                spawnBoss();
+              }
+            }, 8000);
+          }
+        }, 2500);
+      } else {
+        player.kills++;
+        player.comboCount++;
+        player.comboTimer = 180;
+        player.screenShake = Math.max(player.screenShake, 4);
+        showCombo(player.comboCount);
+        addKillFeed('🐄 Vaca abatida');
+        updateHUD();
+
+        // Checar se a onda acabou
+        const remainingCows = cows.filter(c => c.alive).length;
+        if (remainingCows === 0 && !boss && !bossActive) {
+          // Se ainda não é hora do boss (primeira vez), spawna boss após 3 ondas
+          if (currentWave < 3) {
+            setTimeout(() => {
+              if (gameStarted && !boss && !bossActive && cows.filter(c => c.alive).length === 0) {
+                spawnWave();
+              }
+            }, 1500);
+          } else {
+            // Já é hora do boss
+            setTimeout(() => {
+              if (gameStarted && !boss && !bossActive) {
+                spawnBoss();
+              }
+            }, 1500);
+          }
+        }
+      }
+    }
+  }
+}
+
+function addKillFeed(text) {
+  const div = document.createElement('div');
+  div.className = 'kill-item';
+  div.textContent = text;
+  killFeedEl.appendChild(div);
+  setTimeout(() => div.remove(), 2500);
+  while (killFeedEl.children.length > 4) killFeedEl.removeChild(killFeedEl.firstChild);
+}
+
+function showCombo(n) {
+  const el = document.getElementById('combo-display');
+  if (n < 2) { el.style.display = 'none'; return; }
+  el.textContent = `COMBO x${n}!`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  el.style.display = 'block';
+}
+
+// ============ EXPLOSIVO ============
+let explosiveCooldown = 0;
+function useExplosive() {
+  if (explosiveCooldown > 0 || !gameStarted || paused) return;
+  explosiveCooldown = 200;
+  showMessage('💣 BOOM!', 600);
+  player.screenShake = 25;
+  spawnBloodParticles(player.x, player.y, 30);
+  for (const cow of cows) {
+    if (!cow.alive) continue;
+    const dist = Math.hypot(cow.x - player.x, cow.y - player.y);
+    if (dist < 6) {
+      cow.health -= 200;
+      cow.hitFlash = 10;
+      spawnBloodParticles(cow.x, cow.y, 20);
+      if (cow.health <= 0) {
+        cow.alive = false;
+        addBloodDecal(cow.x, cow.y);
+        player.kills++;
+        player.comboCount++;
+        player.comboTimer = 180;
+      }
+    }
+  }
+  if (boss && boss.alive) {
+    const dist = Math.hypot(boss.x - player.x, boss.y - player.y);
+    if (dist < 7) {
+      boss.health -= 200;
+      boss.hitFlash = 10;
+      if (boss.health <= 0) {
+        boss.alive = false;
+        bossActive = false;
+        document.getElementById('boss-bar').style.display = 'none';
+        player.bossKills++;
+        updateHUD();
+        addKillFeed(`👑 ${boss.type.name} ELIMINADA!`);
+        setTimeout(() => {
+          if (gameStarted) {
+            spawnWave();
+            setTimeout(() => { if (gameStarted && !boss && !bossActive) spawnBoss(); }, 8000);
+          }
+        }, 2500);
+      }
+    }
+  }
+  updateHUD();
+  const remainingCows = cows.filter(c => c.alive).length;
+  if (remainingCows === 0 && !boss && !bossActive) {
+    if (currentWave < 3) spawnWave();
+    else spawnBoss();
+  }
+}
+
+// ============ RAYCASTING ============
+const imageData = ctx.createImageData(W, H);
+const pixelBuffer = new Uint32Array(imageData.data.buffer);
+const wallDepth = new Float32Array(W);
+const texData32 = wallTextures.map(t => t.data);
+const floorTexData32 = floorTextures.map(t => t.data);
+
+function packColor(r, g, b) {
+  return (255 << 24) | (b << 16) | (g << 8) | r;
+}
+
+function render() {
+  const posX = player.x, posY = player.y;
+  const dirX = player.dirX, dirY = player.dirY;
+  const planeX = player.planeX, planeY = player.planeY;
+  const bobY = Math.sin(player.bobPhase) * 2.5;
+  const shake = player.screenShake;
+  const shakeX = shake > 0 ? (Math.random() - 0.5) * shake * 0.5 : 0;
+  const shakeY = shake > 0 ? (Math.random() - 0.5) * shake * 0.5 : 0;
+
+  for (let y = 0; y < H; y++) {
+    const isFloor = y > H / 2 + bobY + shakeY;
+    const rowOffset = y * W;
+    if (!isFloor) {
+      const t = Math.max(0, y / (H / 2));
+      const r = Math.floor(80 + 120 * t);
+      const g = Math.floor(20 + 30 * t);
+      const b = Math.floor(15 + 25 * t);
+      const color = packColor(r, g, b);
+      for (let x = 0; x < W; x++) pixelBuffer[rowOffset + x] = color;
+      continue;
+    }
+    const rayDirX0 = dirX - planeX;
+    const rayDirY0 = dirY - planeY;
+    const rayDirX1 = dirX + planeX;
+    const rayDirY1 = dirY + planeY;
+    const p = y - H / 2 - bobY - shakeY;
+    if (p <= 0) continue;
+    const posZ = 0.5 * H;
+    const rowDistance = posZ / p;
+    const floorStepX = rowDistance * (rayDirX1 - rayDirX0) / W;
+    const floorStepY = rowDistance * (rayDirY1 - rayDirY0) / W;
+    let floorX = posX + rowDistance * rayDirX0;
+    let floorY = posY + rowDistance * rayDirY0;
+    const distShade = Math.max(0.15, 1 - rowDistance / 28);
+    const shadeMul = Math.floor(distShade * 256);
+    for (let x = 0; x < W; x++) {
+      const cellX = floorX | 0;
+      const cellY = floorY | 0;
+      let color;
+      if (cellX >= 0 && cellX < MAP_SIZE && cellY >= 0 && cellY < MAP_SIZE) {
+        const ftIdx = mapFloor[cellY][cellX];
+        const tex = floorTexData32[ftIdx] || floorTexData32[0];
+        const tx = ((floorX - cellX) * 64) & 63;
+        const ty = ((floorY - cellY) * 64) & 63;
+        const texel = tex[ty * 64 + tx];
+        const r = ((texel & 0xFF) * shadeMul) >> 8;
+        const g = (((texel >> 8) & 0xFF) * shadeMul) >> 8;
+        const b = (((texel >> 16) & 0xFF) * shadeMul) >> 8;
+        color = (255 << 24) | (b << 16) | (g << 8) | r;
+      } else {
+        color = packColor(20, 15, 15);
+      }
+      pixelBuffer[rowOffset + x] = color;
+      floorX += floorStepX;
+      floorY += floorStepY;
+    }
+  }
+
+  for (let x = 0; x < W; x++) {
+    const cameraX = 2 * x / W - 1;
+    const rayDirX = dirX + planeX * cameraX;
+    const rayDirY = dirY + planeY * cameraX;
+    let mapX = posX | 0;
+    let mapY = posY | 0;
+    const deltaDistX = rayDirX === 0 ? 1e30 : Math.abs(1 / rayDirX);
+    const deltaDistY = rayDirY === 0 ? 1e30 : Math.abs(1 / rayDirY);
+    let stepX, stepY, sideDistX, sideDistY;
+    if (rayDirX < 0) { stepX = -1; sideDistX = (posX - mapX) * deltaDistX; }
+    else { stepX = 1; sideDistX = (mapX + 1 - posX) * deltaDistX; }
+    if (rayDirY < 0) { stepY = -1; sideDistY = (posY - mapY) * deltaDistY; }
+    else { stepY = 1; sideDistY = (mapY + 1 - posY) * deltaDistY; }
+    let hit = 0, side = 0, steps = 0;
+    while (hit === 0 && steps < 64) {
+      if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
+      else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
+      if (mapX < 0 || mapX >= MAP_SIZE || mapY < 0 || mapY >= MAP_SIZE) { hit = 2; break; }
+      if (map[mapY][mapX] > 0) hit = 1;
+      steps++;
+    }
+    if (hit !== 1) { wallDepth[x] = 1e10; continue; }
+    let perpWallDist;
+    if (side === 0) perpWallDist = (mapX - posX + (1 - stepX) / 2) / rayDirX;
+    else perpWallDist = (mapY - posY + (1 - stepY) / 2) / rayDirY;
+    if (perpWallDist <= 0.01) { wallDepth[x] = 1e10; continue; }
+    wallDepth[x] = perpWallDist;
+    const lineHeight = (H / perpWallDist) | 0;
+    let drawStart = (-lineHeight / 2 + H / 2 + bobY + shakeY) | 0;
+    let drawEnd = (lineHeight / 2 + H / 2 + bobY + shakeY) | 0;
+    if (drawStart < 0) drawStart = 0;
+    if (drawEnd >= H) drawEnd = H - 1;
+    const texType = map[mapY][mapX] - 1;
+    const tex = texData32[Math.min(texType, texData32.length - 1)];
+    let wallX;
+    if (side === 0) wallX = posY + perpWallDist * rayDirY;
+    else wallX = posX + perpWallDist * rayDirX;
+    wallX -= Math.floor(wallX);
+    let texX = (wallX * 64) | 0;
+    if (side === 0 && rayDirX > 0) texX = 63 - texX;
+    if (side === 1 && rayDirY < 0) texX = 63 - texX;
+    const step = 64 / lineHeight;
+    let texPos = (drawStart - H / 2 - bobY - shakeY + lineHeight / 2) * step;
+    const sideShade = side === 1 ? 0.7 : 1;
+    const distShade = Math.max(0.15, 1 - perpWallDist / 25);
+    const shadeMul = ((sideShade * distShade) * 256) | 0;
+    for (let y = drawStart; y <= drawEnd; y++) {
+      const texY = texPos & 63;
+      texPos += step;
+      const texel = tex[texY * 64 + texX];
+      const r = ((texel & 0xFF) * shadeMul) >> 8;
+      const g = (((texel >> 8) & 0xFF) * shadeMul) >> 8;
+      const b = (((texel >> 16) & 0xFF) * shadeMul) >> 8;
+      pixelBuffer[y * W + x] = (255 << 24) | (b << 16) | (g << 8) | r;
+    }
+  }
+
+  // ---- SPRITES ----
+  const sprites = [];
+  for (const cow of cows) {
+    if (!cow.alive) continue;
+    const dx = cow.x - posX, dy = cow.y - posY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 26) continue;
+    let sprite;
+    if (cow.type === 'big') sprite = bigCowSprite;
+    else sprite = cowSprites[cow.sprite % 4];
+    sprites.push({ x: cow.x, y: cow.y, dist, sprite, size: cow.size, cow, isBoss: false });
+  }
+  if (boss && boss.alive) {
+    const dx = boss.x - posX, dy = boss.y - posY;
+    const dist = Math.hypot(dx, dy);
+    sprites.push({ x: boss.x, y: boss.y, dist, sprite: boss.type.sprite, size: boss.size, cow: boss, isBoss: true });
+  }
+  for (const p of bossProjectiles) {
+    const dx = p.x - posX, dy = p.y - posY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 26) continue;
+    let spr = projectileSprite;
+    if (p.spriteType === 1) spr = projectileSpriteRadioactive;
+    else if (p.spriteType === 2) spr = projectileSpriteDemon;
+    sprites.push({ x: p.x, y: p.y, dist, sprite: spr, size: 0.45, cow: { hitFlash: 0 }, isBoss: false });
+  }
+  for (const p of bloodParticles) {
+    const dx = p.x - posX, dy = p.y - posY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 15) continue;
+    sprites.push({ x: p.x, y: p.y, dist, sprite: null, size: p.size, cow: { hitFlash: 0 }, isBoss: false, blood: true, particle: p });
+  }
+  sprites.sort((a, b) => b.dist - a.dist);
+  const invDet = 1 / (planeX * dirY - dirX * planeY);
+
+  for (const sp of sprites) {
+    const dx = sp.x - posX, dy = sp.y - posY;
+    const transformX = invDet * (dirY * dx - dirX * dy);
+    const transformY = invDet * (-planeY * dx + planeX * dy);
+    if (transformY <= 0.1) continue;
+
+    if (sp.blood) {
+      const screenX = ((W / 2) * (1 + transformX / transformY)) | 0;
+      const size = Math.max(2, (Math.abs((H / transformY) | 0) * sp.size) | 0);
+      const screenY = (H / 2 + bobY + shakeY) | 0;
+      for (let y = screenY - size; y < screenY + size; y++) {
+        if (y < 0 || y >= H) continue;
+        for (let x = screenX - size; x < screenX + size; x++) {
+          if (x < 0 || x >= W) continue;
+          if (wallDepth[x] < transformY) continue;
+          const r = 200 + Math.random() * 55;
+          pixelBuffer[y * W + x] = (255 << 24) | (0 << 16) | (0 << 8) | r;
+        }
+      }
+      continue;
+    }
+
+    const spriteScreenX = ((W / 2) * (1 + transformX / transformY)) | 0;
+    const spriteHeight = Math.abs((H / transformY) | 0) * sp.size | 0;
+    const spriteWidth = spriteHeight;
+    const drawStartY = (-spriteHeight / 2 + H / 2 + bobY + shakeY) | 0;
+    const drawEndY = (spriteHeight / 2 + H / 2 + bobY + shakeY) | 0;
+    const drawStartX = (-spriteWidth / 2 + spriteScreenX) | 0;
+    const drawEndX = (spriteWidth / 2 + spriteScreenX) | 0;
+    const tex = sp.sprite.data;
+    const shadeMul = ((Math.max(0.2, 1 - sp.dist / 25)) * 256) | 0;
+    const hitFlash = sp.cow.hitFlash > 0;
+    const isBoss = sp.isBoss;
+    const x0 = Math.max(0, drawStartX);
+    const x1 = Math.min(W, drawEndX);
+    const y0 = Math.max(0, drawStartY);
+    const y1 = Math.min(H, drawEndY);
+    for (let x = x0; x < x1; x++) {
+      if (wallDepth[x] < transformY) continue;
+      const texX = (((x - drawStartX) * 64) / spriteWidth) | 0;
+      if (texX < 0 || texX >= 64) continue;
+      for (let y = y0; y < y1; y++) {
+        const texY = (((y - drawStartY) * 64) / spriteHeight) | 0;
+        if (texY < 0 || texY >= 64) continue;
+        const texel = tex[texY * 64 + texX];
+        if ((texel >>> 24) < 128) continue;
+        let r = ((texel & 0xFF) * shadeMul) >> 8;
+        let g = (((texel >> 8) & 0xFF) * shadeMul) >> 8;
+        let b = (((texel >> 16) & 0xFF) * shadeMul) >> 8;
+        if (hitFlash) { r = Math.min(255, r + 180); g = Math.min(255, g + 80); b = Math.min(255, b + 80); }
+        if (isBoss) { r = Math.min(255, r + 40); g = Math.min(255, g + 40); b = Math.min(255, b + 40); }
+        pixelBuffer[y * W + x] = (255 << 24) | (b << 16) | (g << 8) | r;
+      }
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+}
+
+// ============ GAME LOOP ============
+let paused = false;
+let gameStarted = false;
+let lastTime = 0;
+
+function update(dt) {
+  if (!gameStarted || paused) return;
+
+  if (shootCooldown > 0) shootCooldown -= dt;
+  if (explosiveCooldown > 0) explosiveCooldown -= dt;
+  if (muzzleFlashTimer > 0) {
+    muzzleFlashTimer -= dt;
+    if (muzzleFlashTimer <= 0) muzzleEl.classList.remove('fire');
+  }
+  if (player.recoil > 0) player.recoil *= 0.85;
+  if (player.screenShake > 0) player.screenShake *= 0.85;
+  if (player.comboTimer > 0) {
+    player.comboTimer -= dt;
+    if (player.comboTimer <= 0) {
+      player.comboCount = 0;
+      document.getElementById('combo-display').style.display = 'none';
+    }
+  }
+
+  let moveX = 0, moveY = 0;
+  const isSprinting = keys['shift'] && player.stamina > 0;
+  const ms = player.moveSpeed * dt * (isSprinting ? player.sprintMultiplier : 1);
+  if (keys['w'] || keys['arrowup']) { moveX += player.dirX * ms; moveY += player.dirY * ms; }
+  if (keys['s'] || keys['arrowdown']) { moveX -= player.dirX * ms; moveY -= player.dirY * ms; }
+  if (keys['a']) { moveX -= player.planeX * ms; moveY -= player.planeY * ms; }
+  if (keys['d']) { moveX += player.planeX * ms; moveY += player.planeY * ms; }
+
+  if (isMobile && joystickActive) {
+    moveX += player.dirX * (-joystickDY) * ms;
+    moveY += player.dirY * (-joystickDY) * ms;
+    moveX += player.planeX * (joystickDX) * ms;
+    moveY += player.planeY * (joystickDX) * ms;
+  }
+
+  if (isSprinting && (moveX !== 0 || moveY !== 0)) {
+    player.stamina = Math.max(0, player.stamina - 2.5 * dt);
+  } else {
+    player.stamina = Math.min(player.maxStamina, player.stamina + 1.2 * dt);
+  }
+
+  const moveMag = Math.hypot(moveX, moveY);
+  if (moveMag > 0.001) player.bobPhase += 0.2 * dt * (isSprinting ? 1.7 : 1);
+
+  const margin = 0.25;
+  const newX = player.x + moveX;
+  const newY = player.y + moveY;
+  if (map[player.y | 0][(newX + margin * Math.sign(moveX)) | 0] === 0) player.x = newX;
+  if (map[(newY + margin * Math.sign(moveY)) | 0][player.x | 0] === 0) player.y = newY;
+
+  if (keys['arrowleft']) rotatePlayer(-player.rotSpeed * dt);
+  if (keys['arrowright']) rotatePlayer(player.rotSpeed * dt);
+  if (keys[' ']) shoot();
+
+  // Vacas
+  for (const cow of cows) {
+    if (!cow.alive) continue;
+    cow.hitFlash = Math.max(0, cow.hitFlash - dt);
+    if (Math.abs(cow.knockbackX) > 0.01 || Math.abs(cow.knockbackY) > 0.01) {
+      const nx = cow.x + cow.knockbackX * dt;
+      const ny = cow.y + cow.knockbackY * dt;
+      if (map[ny | 0][nx | 0] === 0) { cow.x = nx; cow.y = ny; }
+      cow.knockbackX *= 0.8; cow.knockbackY *= 0.8;
+    }
+    const dx = player.x - cow.x, dy = player.y - cow.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 20 && dist > 0.001) {
+      const speed = cow.speed * dt;
+      const nx = cow.x + (dx / dist) * speed;
+      const ny = cow.y + (dy / dist) * speed;
+      if (map[ny | 0][nx | 0] === 0) { cow.x = nx; cow.y = ny; }
+    } else {
+      cow.wanderTimer -= dt;
+      if (cow.wanderTimer <= 0) {
+        cow.wanderTimer = 60 + Math.random() * 120;
+        cow.wanderDir = Math.random() * Math.PI * 2;
+      }
+      const speed = cow.speed * 0.3 * dt;
+      const nx = cow.x + Math.cos(cow.wanderDir) * speed;
+      const ny = cow.y + Math.sin(cow.wanderDir) * speed;
+      if (map[ny | 0][nx | 0] === 0) { cow.x = nx; cow.y = ny; }
+      else cow.wanderTimer = 0;
+    }
+    if (dist < 1.2 && cow.attackCooldown <= 0) {
+      player.health -= cow.type === 'big' ? 15 : 8;
+      cow.attackCooldown = 45;
+      flashDamage();
+      player.screenShake = Math.max(player.screenShake, 6);
+      updateHUD();
+      if (player.health <= 0) { player.health = 0; gameOver(); }
+    }
+    if (cow.attackCooldown > 0) cow.attackCooldown -= dt;
+  }
+
+  // Boss
+  if (boss && boss.alive) {
+    const btype = boss.type;
+    boss.hitFlash = Math.max(0, boss.hitFlash - dt);
+    if (Math.abs(boss.knockbackX) > 0.01 || Math.abs(boss.knockbackY) > 0.01) {
+      const nx = boss.x + boss.knockbackX * dt;
+      const ny = boss.y + boss.knockbackY * dt;
+      if (map[ny | 0][nx | 0] === 0) { boss.x = nx; boss.y = ny; }
+      boss.knockbackX *= 0.8; boss.knockbackY *= 0.8;
+    }
+    const dx = player.x - boss.x, dy = player.y - boss.y;
+    const dist = Math.hypot(dx, dy);
+    if (boss.chargeCooldown > 0) boss.chargeCooldown -= dt;
+    if (boss.chargeTimer > 0) {
+      boss.chargeTimer -= dt;
+      const speed = boss.speed * btype.chargeSpeed * dt;
+      const nx = boss.x + boss.chargeDir.x * speed;
+      const ny = boss.y + boss.chargeDir.y * speed;
+      if (map[ny | 0][nx | 0] === 0) { boss.x = nx; boss.y = ny; }
+      else boss.chargeTimer = 0;
+    } else if (dist < 16 && boss.chargeCooldown <= 0) {
+      boss.chargeTimer = btype.chargeTimer;
+      boss.chargeCooldown = btype.chargeCooldown;
+      const len = Math.hypot(dx, dy) || 1;
+      boss.chargeDir = { x: dx / len, y: dy / len };
+    } else if (dist < 22 && dist > 0.001) {
+      const speed = boss.speed * dt;
+      const nx = boss.x + (dx / dist) * speed;
+      const ny = boss.y + (dy / dist) * speed;
+      if (map[ny | 0][nx | 0] === 0) { boss.x = nx; boss.y = ny; }
+    }
+    if (dist < btype.attackRange && boss.attackCooldown <= 0) {
+      boss.attackCooldown = btype.attackCooldown;
+      const len = Math.hypot(dx, dy) || 1;
+      const half = Math.floor(btype.projectileCount / 2);
+      for (let i = -half; i <= half; i++) {
+        const angle = Math.atan2(dy, dx) + i * 0.25;
+        bossProjectiles.push({
+          x: boss.x, y: boss.y,
+          vx: Math.cos(angle) * btype.projectileSpeed,
+          vy: Math.sin(angle) * btype.projectileSpeed,
+          life: 150,
+          spriteType: boss.typeIdx
+        });
+      }
+    }
+    if (boss.attackCooldown > 0) boss.attackCooldown -= dt;
+    if (dist < 2.8 && boss.chargeTimer <= 0 && boss.chargeCooldown < btype.chargeCooldown - 10) {
+      player.health -= btype.contactDamage;
+      boss.chargeCooldown = btype.chargeCooldown - 10;
+      flashDamage();
+      player.screenShake = Math.max(player.screenShake, 12);
+      updateHUD();
+      if (player.health <= 0) { player.health = 0; gameOver(); }
+    }
+    document.getElementById('boss-bar-fill').style.width = `${(boss.health / boss.maxHealth) * 100}%`;
+  }
+
+  for (let i = bossProjectiles.length - 1; i >= 0; i--) {
+    const p = bossProjectiles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0 || map[p.y | 0][p.x | 0] !== 0) {
+      bossProjectiles.splice(i, 1); continue;
+    }
+    if (Math.hypot(p.x - player.x, p.y - player.y) < 0.6) {
+      player.health -= 15;
+      flashDamage();
+      player.screenShake = Math.max(player.screenShake, 8);
+      updateHUD();
+      bossProjectiles.splice(i, 1);
+      if (player.health <= 0) { player.health = 0; gameOver(); }
+    }
+  }
+
+  for (let i = bloodParticles.length - 1; i >= 0; i--) {
+    const p = bloodParticles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= 0.95; p.vy *= 0.95;
+    p.life -= dt;
+    if (p.life <= 0) bloodParticles.splice(i, 1);
+  }
+
+  if (player.health < player.maxHealth && player.health > 0) {
+    player.health = Math.min(player.maxHealth, player.health + 0.02 * dt);
+  }
+}
+
+function flashDamage() {
+  const el = document.getElementById('damage-flash');
+  el.style.background = 'rgba(255,0,0,0.5)';
+  setTimeout(() => { el.style.background = 'rgba(255,0,0,0)'; }, 120);
+}
+function updateHUD() {
+  document.getElementById('health-text').textContent = Math.max(0, Math.floor(player.health));
+  document.getElementById('health-bar').style.width = `${Math.max(0, player.health)}%`;
+  const aliveCows = cows.filter(c => c.alive).length + (boss && boss.alive ? 1 : 0);
+  document.getElementById('cow-count').textContent = aliveCows;
+  document.getElementById('kill-count').textContent = player.kills;
+  document.getElementById('boss-count').textContent = player.bossKills;
+}
+function showMessage(text, duration = 2000) {
+  const el = document.getElementById('message');
+  el.innerHTML = text; el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, duration);
+}
+let gameOverFlag = false;
+function gameOver() {
+  if (gameOverFlag) return;
+  gameOverFlag = true;
+  showMessage('VOCÊ MORREU<br>As vacas dominaram o mundo...', 999999);
+  gameStarted = false;
+}
+
+function gameLoop(timestamp) {
+  const dt = Math.min(50, timestamp - lastTime) / 16.67;
+  lastTime = timestamp;
+  update(dt);
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  document.getElementById('start-screen').style.display = 'none';
+  gameStarted = true;
+  gameOverFlag = false;
+  player.x = spawnInfo.spawnX + 0.5;
+  player.y = spawnInfo.spawnY + 0.5;
+  player.dirX = 1; player.dirY = 0;
+  player.planeX = 0; player.planeY = 0.66;
+  player.health = 100;
+  player.score = 0;
+  player.kills = 0;
+  player.bossKills = 0;
+  player.comboCount = 0;
+  player.comboTimer = 0;
+  player.stamina = 100;
+  player.screenShake = 0;
+  cows.length = 0;
+  boss = null; bossActive = false;
+  bossProjectiles = [];
+  bossIndex = 0;
+  bloodParticles.length = 0;
+  bloodDecals.length = 0;
+  currentWave = 0;
+  document.getElementById('boss-bar').style.display = 'none';
+  document.getElementById('combo-display').style.display = 'none';
+  killFeedEl.innerHTML = '';
+  spawnWave();
+  updateHUD();
+  lastTime = performance.now();
+  requestAnimationFrame(gameLoop);
+  if (!isMobile) canvas.requestPointerLock();
+}
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  if (document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  startGame();
+});
+
+setupTouch();
+updateHUD();
+</script>
+</body>
+</html>
