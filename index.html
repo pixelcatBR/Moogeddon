@@ -1174,7 +1174,7 @@ const killFeedEl = document.getElementById('kill-feed');
 
 function shoot() {
   if (shootCooldown > 0) return;
-  shootCooldown = 9;
+  shootCooldown = 35;
   player.recoil = 6;
   muzzleEl.classList.add('fire');
   muzzleFlashTimer = 3;
