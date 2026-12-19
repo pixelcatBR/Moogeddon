@@ -43,7 +43,7 @@
     width: 120px; height: 10px; background: #330;
     border: 2px solid #ffaa00; margin-top: 2px;
   }
-  #ammo-bar { height: 100%; background: #ffaa00; width: 100%; }
+  #ammo-bar { height: 100%; background: #ffaa00; width: 100%; transition: width 0.2s; }
   #message {
     position: absolute; top: 50%; left: 50%;
     transform: translate(-50%, -50%);
@@ -94,6 +94,26 @@
     pointer-events: auto;
   }
   #btn-shoot:active { background: rgba(255,200,0,0.9); }
+  #btn-explode {
+    position: absolute; bottom: 150px; right: 50px;
+    width: 70px; height: 70px; border-radius: 50%;
+    background: rgba(255,100,0,0.7);
+    border: 3px solid #fff;
+    color: #fff; font-weight: bold; font-size: 20px;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: auto;
+  }
+  #btn-explode:active { background: rgba(255,200,0,0.9); }
+  #btn-reload {
+    position: absolute; bottom: 40px; right: 130px;
+    width: 70px; height: 70px; border-radius: 50%;
+    background: rgba(255,170,0,0.7);
+    border: 3px solid #fff;
+    color: #fff; font-weight: bold; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: auto;
+  }
+  #btn-reload:active { background: rgba(255,200,0,0.9); }
   #start-screen {
     position: absolute; inset: 0;
     background: radial-gradient(circle, #2a0000, #0a0000);
@@ -196,17 +216,6 @@
     0% { transform: translateX(60px); opacity: 0; }
     100% { transform: translateX(0); opacity: 1; }
   }
-  #radar {
-    position: absolute; bottom: 8px; left: 50%;
-    transform: translateX(-50%);
-    width: 100px; height: 100px;
-    border-radius: 50%;
-    background: rgba(0,20,0,0.7);
-    border: 2px solid #ff4444;
-    pointer-events: none; z-index: 12;
-    display: none;
-  }
-  #radar canvas { width: 100%; height: 100%; }
 </style>
 </head>
 <body>
@@ -222,9 +231,10 @@
       <div id="health-bar-bg"><div id="health-bar"></div></div>
     </div>
     <div class="right">
-      <div class="stat">🐄 VACAS: <span id="cow-count">0</span></div>
-      <div class="stat">💀 KILLS: <span id="kill-count">0</span></div>
-      <div class="stat">👑 BOSSES: <span id="boss-count">0</span></div>
+      <div class="stat">🔫 <span id="ammo-text">30/60</span></div>
+      <div id="ammo-bar-bg"><div id="ammo-bar"></div></div>
+      <div class="stat">💣 <span id="explosive-text">2</span> | 🐄 <span id="cow-count">0</span></div>
+      <div class="stat">💀 KILLS: <span id="kill-count">0</span> | 👑 <span id="boss-count">0</span></div>
     </div>
   </div>
   <div id="kill-feed"></div>
@@ -239,11 +249,13 @@
       <div id="joystick-base"><div id="joystick-knob"></div></div>
     </div>
     <div id="btn-shoot">ATIRAR</div>
+    <div id="btn-reload">RECARGA</div>
+    <div id="btn-explode">💣</div>
   </div>
   <div id="start-screen">
     <h1>MOOGEDDON</h1>
     <p>O apocalipse das vacas começou. Você está perdido em uma cidade destruída, cercado por vacas zumbis que dominaram o mundo.</p>
-    <p>Sobreviva às ondas. Enfrente bosses colossais. Mas cuidado... o apocalipse é infinito.</p>
+    <p>Sobreviva às ondas. Gerencie munição. Enfrente bosses colossais. O apocalipse é infinito.</p>
     <button id="start-btn">INICIAR APOCALIPSE</button>
     <div class="controls-info" id="controls-info"></div>
   </div>
@@ -259,8 +271,16 @@ ctx.imageSmoothingEnabled = false;
 
 const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth < 1024);
 document.getElementById('controls-info').innerHTML = isMobile
-  ? '📱 Joystick esquerdo = mover<br>Botão direito = atirar<br>Arraste na tela = girar'
-  : '🖥️ WASD = mover<br>Mouse = olhar / Clique = atirar<br>Shift = sprint<br>E = explosivo<br>ESC = pausar';
+  ? '📱 Joystick esquerdo = mover<br>Botões direitos = atirar/recarregar/explodir<br>Arraste na tela = girar'
+  : '🖥️ WASD = mover<br>Mouse = olhar / Clique = atirar<br>R = recarregar<br>Shift = sprint<br>E = explosivo<br>ESC = pausar';
+
+// ============ CONSTANTES DE DANO E DIFICULDADE ============
+const BULLET_DAMAGE = 22;
+const BULLET_DAMAGE_BOSS = 16;
+const SHOOT_COOLDOWN = 35;
+const RELOAD_TIME = 90;
+const COW_ATTACK_COOLDOWN = 25;
+const COW_ATTACK_RANGE = 1.6;
 
 // ============ TEXTURAS ============
 function makeTexture(size, drawFn) {
@@ -579,15 +599,24 @@ const player = {
   comboCount: 0,
   comboTimer: 0,
   screenShake: 0,
-  hurtFlash: 0
+  hurtFlash: 0,
+  ammo: 30,
+  maxAmmo: 50,
+  reserveAmmo: 60,
+  maxReserveAmmo: 90,
+  reloading: false,
+  reloadTimer: 0,
+  explosives: 2,
+  maxExplosives: 3,
+  damageTaken: 0
 };
 
 // ============ SPAWN PRÓXIMO AO JOGADOR ============
 const cows = [];
 let currentWave = 0;
 const WAVE_SIZE = 10;
+let waveDifficulty = 1;
 
-// Encontra posição livre próxima do jogador (entre minDist e maxDist)
 function findSpawnNearPlayer(minDist, maxDist) {
   for (let attempt = 0; attempt < 100; attempt++) {
     const angle = Math.random() * Math.PI * 2;
@@ -597,11 +626,9 @@ function findSpawnNearPlayer(minDist, maxDist) {
     const cx = Math.floor(x), cy = Math.floor(y);
     if (cx < 1 || cx >= MAP_SIZE - 1 || cy < 1 || cy >= MAP_SIZE - 1) continue;
     if (map[cy][cx] !== 0) continue;
-    // Verificar vizinhos para garantir que não está dentro de parede
     if (map[cy][cx - 1] !== 0 && map[cy][cx + 1] !== 0 && map[cy - 1][cx] !== 0 && map[cy + 1][cx] !== 0) continue;
     return { x, y };
   }
-  // Fallback: tentar mais longe
   for (let attempt = 0; attempt < 50; attempt++) {
     const angle = Math.random() * Math.PI * 2;
     const dist = maxDist + Math.random() * 5;
@@ -612,40 +639,98 @@ function findSpawnNearPlayer(minDist, maxDist) {
     if (map[cy][cx] !== 0) continue;
     return { x, y };
   }
-  // Último recurso
   return { x: player.x + 3, y: player.y };
 }
 
+// ============ PICKUPS ============
+const pickups = [];
+const PICKUP_TYPES = {
+  ammo: { color: '#ffaa00', label: '🔫', heal: 0, ammo: 30 },
+  health: { color: '#00ff00', label: '❤️', heal: 40, ammo: 0 },
+  explosive: { color: '#ff4400', label: '💣', heal: 0, ammo: 0, explosives: 1 }
+};
+
+function spawnPickup(type) {
+  const pos = findSpawnNearPlayer(3, 9);
+  pickups.push({
+    x: pos.x, y: pos.y,
+    type,
+    collected: false,
+    bob: Math.random() * Math.PI * 2,
+    size: 0.5
+  });
+}
+
+// ============ ONDAS ============
 function spawnWave() {
   currentWave++;
-  const count = WAVE_SIZE + Math.floor(currentWave * 2);
-  // Spawn perto do jogador: entre 4 e 10 unidades
-  const minSpawnDist = 4 + Math.random() * 2;
-  const maxSpawnDist = 8 + Math.random() * 3;
+  waveDifficulty = 1 + (currentWave - 1) * 0.45;
+
+  const count = 12 + Math.floor(currentWave * 3);
+  const minSpawnDist = 3 + Math.random() * 1.5;
+  const maxSpawnDist = 6 + Math.random() * 2;
+
   for (let i = 0; i < count; i++) {
     const pos = findSpawnNearPlayer(minSpawnDist, maxSpawnDist);
-    const isBig = Math.random() < 0.15 && currentWave >= 2;
+    const bigChance = currentWave >= 2 ? 0.20 + (currentWave - 2) * 0.10 : 0;
+    const isBig = Math.random() < bigChance;
+    const baseHp = isBig ? 200 : 90;
+    const scaledHp = Math.floor(baseHp * waveDifficulty);
+    const baseSpeed = isBig ? 0.020 : 0.032;
+    const scaledSpeed = baseSpeed * (1 + (currentWave - 1) * 0.10);
     cows.push({
       x: pos.x, y: pos.y,
-      health: isBig ? 60 : 25,
-      maxHealth: isBig ? 60 : 25,
+      health: scaledHp,
+      maxHealth: scaledHp,
       alive: true,
       type: isBig ? 'big' : 'normal',
-      speed: (isBig ? 0.015 : 0.025) + Math.random() * 0.015,
+      speed: scaledSpeed + Math.random() * 0.01,
       attackCooldown: 0,
       hitFlash: 0,
       sprite: Math.floor(Math.random() * 4),
       wanderTimer: 0,
       wanderDir: Math.random() * Math.PI * 2,
       knockbackX: 0, knockbackY: 0,
-      size: isBig ? 1.2 : 0.85
+      size: isBig ? 1.2 : 0.85,
+      damage: isBig ? 25 + currentWave * 4 : 15 + currentWave * 2
     });
   }
-  showMessage(`🌊 ONDA ${currentWave} 🌊`, 1500);
+
+  if (currentWave % 3 === 0) {
+    setTimeout(() => { if (gameStarted) spawnMiniBoss(); }, 500);
+  }
+
+  if (currentWave % 2 === 0) spawnPickup('ammo');
+  if (currentWave % 3 === 0) spawnPickup('health');
+  if (currentWave % 5 === 0) spawnPickup('explosive');
+
+  showMessage(`🌊 ONDA ${currentWave} 🌊<br><span style="font-size:14px;color:#ffaa00">Dificuldade x${waveDifficulty.toFixed(1)}</span>`, 1500);
   updateHUD();
 }
 
-// ============ BOSSES (MÚLTIPLOS TIPOS) ============
+function spawnMiniBoss() {
+  const pos = findSpawnNearPlayer(5, 10);
+  const hp = Math.floor(400 * waveDifficulty);
+  cows.push({
+    x: pos.x, y: pos.y,
+    health: hp, maxHealth: hp,
+    alive: true,
+    type: 'miniboss',
+    speed: 0.045 + currentWave * 0.005,
+    attackCooldown: 0,
+    hitFlash: 0,
+    sprite: 0,
+    wanderTimer: 0,
+    wanderDir: 0,
+    knockbackX: 0, knockbackY: 0,
+    size: 1.7,
+    damage: 30 + currentWave * 4
+  });
+  addKillFeed('⚠️ MINI-BOSS APARECEU!');
+  player.screenShake = Math.max(player.screenShake, 15);
+}
+
+// ============ BOSSES ============
 let boss = null;
 let bossActive = false;
 let bossProjectiles = [];
@@ -655,54 +740,54 @@ const BOSS_TYPES = [
   {
     name: 'VACA COLOSSAL',
     emoji: '🐄',
-    health: 600,
-    speed: 0.012,
+    health: 2000,
+    speed: 0.018,
     size: 2.8,
     color: '#e8e0d8',
-    projectileCount: 3,
-    projectileSpeed: 0.18,
-    chargeSpeed: 3.5,
-    chargeCooldown: 150,
-    chargeTimer: 45,
-    attackCooldown: 70,
-    attackRange: 13,
-    contactDamage: 20,
+    projectileCount: 5,
+    projectileSpeed: 0.22,
+    chargeSpeed: 4.5,
+    chargeCooldown: 110,
+    chargeTimer: 50,
+    attackCooldown: 45,
+    attackRange: 15,
+    contactDamage: 35,
     label: '🐄 VACA COLOSSAL 🐄',
-    sprite: null // será setado depois
+    sprite: null
   },
   {
     name: 'VACA RADIOATIVA',
     emoji: '☢️',
-    health: 800,
-    speed: 0.015,
-    size: 2.5,
+    health: 2600,
+    speed: 0.022,
+    size: 2.6,
     color: '#b0ff88',
-    projectileCount: 5,
-    projectileSpeed: 0.22,
-    chargeSpeed: 4.2,
-    chargeCooldown: 120,
-    chargeTimer: 50,
-    attackCooldown: 55,
-    attackRange: 15,
-    contactDamage: 25,
+    projectileCount: 7,
+    projectileSpeed: 0.26,
+    chargeSpeed: 5.0,
+    chargeCooldown: 90,
+    chargeTimer: 55,
+    attackCooldown: 40,
+    attackRange: 17,
+    contactDamage: 40,
     label: '☢️ VACA RADIOATIVA ☢️',
     sprite: null
   },
   {
     name: 'VACA DEMÔNIO',
     emoji: '😈',
-    health: 1000,
-    speed: 0.018,
+    health: 3200,
+    speed: 0.026,
     size: 3.0,
     color: '#ff6060',
-    projectileCount: 7,
-    projectileSpeed: 0.25,
-    chargeSpeed: 5.0,
-    chargeCooldown: 100,
-    chargeTimer: 55,
-    attackCooldown: 45,
-    attackRange: 17,
-    contactDamage: 30,
+    projectileCount: 9,
+    projectileSpeed: 0.30,
+    chargeSpeed: 5.5,
+    chargeCooldown: 75,
+    chargeTimer: 60,
+    attackCooldown: 35,
+    attackRange: 19,
+    contactDamage: 45,
     label: '😈 VACA DEMÔNIO 😈',
     sprite: null
   }
@@ -882,7 +967,6 @@ const bigCowSprite = makeTexture(64, (g, w, h) => {
   g.strokeRect(12, 24, 40, 24);
 });
 
-// Fábrica de sprite de boss por tipo
 function makeBossSprite(typeIdx) {
   const type = BOSS_TYPES[typeIdx];
   return makeTexture(64, (g, w, h) => {
@@ -890,30 +974,25 @@ function makeBossSprite(typeIdx) {
     const isRadioactive = typeIdx === 1;
     const isDemon = typeIdx === 2;
 
-    // Corpo
     g.fillStyle = bc;
     g.fillRect(2, 14, 60, 42);
     g.fillStyle = 'rgba(0,0,0,0.2)';
     g.fillRect(2, 48, 60, 8);
 
-    // Manchas
     g.fillStyle = isRadioactive ? '#2a5a10' : (isDemon ? '#600' : '#151515');
     g.fillRect(8, 20, 16, 14);
     g.fillRect(38, 26, 18, 16);
     g.fillRect(48, 18, 10, 12);
 
-    // Cabeça
     g.fillStyle = bc;
     g.fillRect(14, 0, 36, 24);
 
-    // Orelhas
     g.fillRect(6, 6, 10, 12);
     g.fillRect(48, 6, 10, 12);
     g.fillStyle = isDemon ? '#800' : 'rgba(220,160,160,0.7)';
     g.fillRect(8, 8, 6, 8);
     g.fillRect(50, 8, 6, 8);
 
-    // Focinho
     g.fillStyle = isRadioactive ? '#a0ff60' : (isDemon ? '#ff5050' : '#ff9090');
     g.fillRect(20, 14, 24, 12);
     g.fillStyle = '#3a1010';
@@ -923,7 +1002,6 @@ function makeBossSprite(typeIdx) {
     g.fillRect(25, 19, 4, 3);
     g.fillRect(35, 19, 4, 3);
 
-    // Olhos gigantes
     g.fillStyle = '#000';
     g.fillRect(18, 4, 11, 11);
     g.fillRect(35, 4, 11, 11);
@@ -937,7 +1015,6 @@ function makeBossSprite(typeIdx) {
     g.fillRect(23, 9, 3, 3);
     g.fillRect(40, 9, 3, 3);
 
-    // Chifres enormes
     g.fillStyle = isDemon ? '#400' : '#c8c8c0';
     g.fillRect(12, 0, 8, 10);
     g.fillRect(44, 0, 8, 10);
@@ -945,7 +1022,6 @@ function makeBossSprite(typeIdx) {
     g.fillRect(12, 0, 8, 2);
     g.fillRect(44, 0, 8, 2);
 
-    // Pernas
     g.fillStyle = bc;
     g.fillRect(6, 50, 14, 14);
     g.fillRect(44, 50, 14, 14);
@@ -953,19 +1029,16 @@ function makeBossSprite(typeIdx) {
     g.fillRect(6, 58, 14, 6);
     g.fillRect(44, 58, 14, 6);
 
-    // Sangue
     g.fillStyle = isRadioactive ? '#00aa00' : '#aa0000';
     g.fillRect(28, 36, 12, 16);
     g.fillRect(10, 24, 8, 12);
     g.fillStyle = isRadioactive ? '#00ff00' : '#ff2222';
     g.fillRect(30, 38, 5, 8);
 
-    // Aura
     g.strokeStyle = isRadioactive ? 'rgba(0,255,0,0.7)' : (isDemon ? 'rgba(255,0,255,0.7)' : 'rgba(255,0,0,0.6)');
     g.lineWidth = 2;
     g.strokeRect(1, 1, 62, 62);
 
-    // Coroa de espinhos
     g.fillStyle = isDemon ? '#400' : '#600';
     for (let i = 0; i < 5; i++) {
       g.beginPath();
@@ -973,7 +1046,6 @@ function makeBossSprite(typeIdx) {
       g.closePath(); g.fill();
     }
 
-    // Detalhe radioativo
     if (isRadioactive) {
       g.fillStyle = '#00ff00';
       g.font = 'bold 12px monospace';
@@ -1050,38 +1122,37 @@ function addBloodDecal(x, y) {
 
 // ============ SPAWN DE BOSS ============
 function spawnBoss() {
-  // Escolher tipo de boss baseado no índice
   const typeIdx = bossIndex % BOSS_TYPES.length;
   const type = BOSS_TYPES[typeIdx];
-
-  // Spawn perto do jogador (entre 8 e 14 unidades para não aparecer em cima)
   const pos = findSpawnNearPlayer(8, 14);
+  const scale = 1 + bossIndex * 0.6 + (currentWave - 1) * 0.15;
+  const finalHp = Math.floor(type.health * scale);
 
   boss = {
     x: pos.x, y: pos.y,
-    health: type.health,
-    maxHealth: type.health,
+    health: finalHp,
+    maxHealth: finalHp,
     alive: true,
     type: type,
     typeIdx: typeIdx,
-    speed: type.speed,
+    speed: type.speed * (1 + bossIndex * 0.15),
     attackCooldown: 0,
     hitFlash: 0,
-    size: type.size,
+    size: type.size + Math.min(0.6, bossIndex * 0.15),
     chargeTimer: 0,
-    chargeCooldown: type.chargeCooldown,
+    chargeCooldown: type.chargeCooldown * Math.max(0.6, 1 - bossIndex * 0.1),
     chargeDir: { x: 0, y: 0 },
-    knockbackX: 0, knockbackY: 0
+    knockbackX: 0, knockbackY: 0,
+    damage: type.contactDamage + bossIndex * 5
   };
   bossActive = true;
   bossIndex++;
-  document.getElementById('boss-label').textContent = type.label;
+  document.getElementById('boss-label').textContent = `${type.label} ${bossIndex > 1 ? 'Lv.' + bossIndex : ''}`;
   document.getElementById('boss-bar').style.display = 'block';
   document.getElementById('boss-bar-fill').style.width = '100%';
-  showMessage(`${type.emoji} ${type.name} DESPERTOU! ${type.emoji}`, 2500);
+  showMessage(`${type.emoji} ${type.name}${bossIndex > 1 ? ' Lv.' + bossIndex : ''} DESPERTOU! ${type.emoji}`, 2500);
   player.screenShake = 25;
-  // Tocar um aviso visual
-  addKillFeed(`👑 ${type.name} apareceu!`);
+  addKillFeed(`👑 ${type.name} Lv.${bossIndex} apareceu!`);
 }
 
 // ============ INPUT ============
@@ -1090,6 +1161,7 @@ window.addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
   if (e.key === 'Escape') paused = !paused;
   if (e.key.toLowerCase() === 'e') useExplosive();
+  if (e.key.toLowerCase() === 'r') startReload();
 });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
@@ -1111,6 +1183,8 @@ let joystickDX = 0, joystickDY = 0;
 const joystickZone = document.getElementById('joystick-zone');
 const joystickKnob = document.getElementById('joystick-knob');
 const btnShoot = document.getElementById('btn-shoot');
+const btnReload = document.getElementById('btn-reload');
+const btnExplode = document.getElementById('btn-explode');
 
 function setupTouch() {
   if (!isMobile) return;
@@ -1135,6 +1209,8 @@ function setupTouch() {
     joystickKnob.style.transform = 'translate(-50%, -50%)';
   }, { passive: false });
   btnShoot.addEventListener('touchstart', e => { e.preventDefault(); shoot(); }, { passive: false });
+  btnReload.addEventListener('touchstart', e => { e.preventDefault(); startReload(); }, { passive: false });
+  btnExplode.addEventListener('touchstart', e => { e.preventDefault(); useExplosive(); }, { passive: false });
   canvas.addEventListener('touchstart', e => {
     e.preventDefault();
     for (const t of e.touches) {
@@ -1173,8 +1249,13 @@ const hitmarkerEl = document.getElementById('hitmarker');
 const killFeedEl = document.getElementById('kill-feed');
 
 function shoot() {
-  if (shootCooldown > 0) return;
-  shootCooldown = 35;
+  if (shootCooldown > 0 || player.reloading) return;
+  if (player.ammo <= 0) {
+    startReload();
+    return;
+  }
+  shootCooldown = SHOOT_COOLDOWN;
+  player.ammo--;
   player.recoil = 6;
   muzzleEl.classList.add('fire');
   muzzleFlashTimer = 3;
@@ -1208,7 +1289,7 @@ function shoot() {
   }
 
   if (hitTarget) {
-    const damage = hitTarget === boss ? 20 : 35;
+    const damage = hitTarget === boss ? BULLET_DAMAGE_BOSS : BULLET_DAMAGE;
     hitTarget.health -= damage;
     hitTarget.hitFlash = 6;
     const dx = hitTarget.x - player.x, dy = hitTarget.y - player.y;
@@ -1219,62 +1300,77 @@ function shoot() {
     hitmarkerEl.classList.add('show');
     setTimeout(() => hitmarkerEl.classList.remove('show'), 100);
 
-    if (hitTarget.health <= 0) {
-      hitTarget.alive = false;
-      addBloodDecal(hitTarget.x, hitTarget.y);
-      spawnBloodParticles(hitTarget.x, hitTarget.y, 15);
-      if (hitTarget === boss) {
-        bossActive = false;
-        const type = hitTarget.type;
-        document.getElementById('boss-bar').style.display = 'none';
-        player.bossKills++;
-        player.score += 1000 * (hitTarget.typeIdx + 1);
-        addKillFeed(`👑 ${type.name} ELIMINADA!`);
-        showMessage(`${type.emoji} ${type.name} DERROTADA! ${type.emoji}`, 2000);
-        updateHUD();
-        // Após boss, spawna nova onda e depois outro boss
-        setTimeout(() => {
-          if (gameStarted) {
-            currentWave++;
-            // Spawnar onda + próximo boss mais rápido
-            spawnWave();
-            // Próximo boss depois de 8 segundos
-            setTimeout(() => {
-              if (gameStarted && !boss && !bossActive) {
-                spawnBoss();
-              }
-            }, 8000);
-          }
-        }, 2500);
-      } else {
-        player.kills++;
-        player.comboCount++;
-        player.comboTimer = 180;
-        player.screenShake = Math.max(player.screenShake, 4);
-        showCombo(player.comboCount);
-        addKillFeed('🐄 Vaca abatida');
-        updateHUD();
+    if (hitTarget.health <= 0) handleKill(hitTarget);
+  }
+  updateHUD();
+}
 
-        // Checar se a onda acabou
-        const remainingCows = cows.filter(c => c.alive).length;
-        if (remainingCows === 0 && !boss && !bossActive) {
-          // Se ainda não é hora do boss (primeira vez), spawna boss após 3 ondas
-          if (currentWave < 3) {
-            setTimeout(() => {
-              if (gameStarted && !boss && !bossActive && cows.filter(c => c.alive).length === 0) {
-                spawnWave();
-              }
-            }, 1500);
-          } else {
-            // Já é hora do boss
-            setTimeout(() => {
-              if (gameStarted && !boss && !bossActive) {
-                spawnBoss();
-              }
-            }, 1500);
-          }
-        }
+function startReload() {
+  if (player.reloading || player.reserveAmmo <= 0 || player.ammo >= player.maxAmmo) return;
+  player.reloading = true;
+  player.reloadTimer = RELOAD_TIME;
+  showMessage('🔄 RECARREGANDO...', 800);
+}
+
+function finishReload() {
+  const needed = player.maxAmmo - player.ammo;
+  const available = Math.min(needed, player.reserveAmmo);
+  player.ammo += available;
+  player.reserveAmmo -= available;
+  player.reloading = false;
+  updateHUD();
+}
+
+function handleKill(target) {
+  target.alive = false;
+  addBloodDecal(target.x, target.y);
+  spawnBloodParticles(target.x, target.y, 15);
+  if (target === boss) {
+    bossActive = false;
+    const type = target.type;
+    document.getElementById('boss-bar').style.display = 'none';
+    player.bossKills++;
+    player.score += 1000 * (target.typeIdx + 1);
+    addKillFeed(`👑 ${type.name} ELIMINADA!`);
+    showMessage(`${type.emoji} ${type.name} DERROTADA! ${type.emoji}`, 2000);
+    player.reserveAmmo = Math.min(player.maxReserveAmmo, player.reserveAmmo + 25);
+    player.explosives = Math.min(player.maxExplosives, player.explosives + 1);
+    player.health = Math.min(player.maxHealth, player.health + 15);
+    updateHUD();
+    setTimeout(() => {
+      if (gameStarted) {
+        spawnWave();
+        setTimeout(() => { if (gameStarted && !boss && !bossActive) spawnBoss(); }, 8000);
       }
+    }, 2500);
+    return;
+  }
+  if (target.type === 'miniboss') {
+    player.kills++;
+    player.score += 250;
+    addKillFeed('⚠️ MINI-BOSS ABATIDO!');
+    player.reserveAmmo = Math.min(player.maxReserveAmmo, player.reserveAmmo + 10);
+    updateHUD();
+    return;
+  }
+  player.kills++;
+  player.comboCount++;
+  player.comboTimer = 180;
+  player.screenShake = Math.max(player.screenShake, 4);
+  showCombo(player.comboCount);
+  addKillFeed('🐄 Vaca abatida');
+  updateHUD();
+
+  const remainingCows = cows.filter(c => c.alive).length;
+  if (remainingCows === 0 && !boss && !bossActive) {
+    if (currentWave < 3) {
+      setTimeout(() => {
+        if (gameStarted && !boss && !bossActive && cows.filter(c => c.alive).length === 0) spawnWave();
+      }, 1500);
+    } else {
+      setTimeout(() => {
+        if (gameStarted && !boss && !bossActive) spawnBoss();
+      }, 1500);
     }
   }
 }
@@ -1301,8 +1397,9 @@ function showCombo(n) {
 // ============ EXPLOSIVO ============
 let explosiveCooldown = 0;
 function useExplosive() {
-  if (explosiveCooldown > 0 || !gameStarted || paused) return;
+  if (explosiveCooldown > 0 || !gameStarted || paused || player.explosives <= 0) return;
   explosiveCooldown = 200;
+  player.explosives--;
   showMessage('💣 BOOM!', 600);
   player.screenShake = 25;
   spawnBloodParticles(player.x, player.y, 30);
@@ -1313,42 +1410,18 @@ function useExplosive() {
       cow.health -= 200;
       cow.hitFlash = 10;
       spawnBloodParticles(cow.x, cow.y, 20);
-      if (cow.health <= 0) {
-        cow.alive = false;
-        addBloodDecal(cow.x, cow.y);
-        player.kills++;
-        player.comboCount++;
-        player.comboTimer = 180;
-      }
+      if (cow.health <= 0) handleKill(cow);
     }
   }
   if (boss && boss.alive) {
     const dist = Math.hypot(boss.x - player.x, boss.y - player.y);
     if (dist < 7) {
-      boss.health -= 200;
+      boss.health -= 300;
       boss.hitFlash = 10;
-      if (boss.health <= 0) {
-        boss.alive = false;
-        bossActive = false;
-        document.getElementById('boss-bar').style.display = 'none';
-        player.bossKills++;
-        updateHUD();
-        addKillFeed(`👑 ${boss.type.name} ELIMINADA!`);
-        setTimeout(() => {
-          if (gameStarted) {
-            spawnWave();
-            setTimeout(() => { if (gameStarted && !boss && !bossActive) spawnBoss(); }, 8000);
-          }
-        }, 2500);
-      }
+      if (boss.health <= 0) handleKill(boss);
     }
   }
   updateHUD();
-  const remainingCows = cows.filter(c => c.alive).length;
-  if (remainingCows === 0 && !boss && !bossActive) {
-    if (currentWave < 3) spawnWave();
-    else spawnBoss();
-  }
 }
 
 // ============ RAYCASTING ============
@@ -1486,6 +1559,7 @@ function render() {
     if (dist > 26) continue;
     let sprite;
     if (cow.type === 'big') sprite = bigCowSprite;
+    else if (cow.type === 'miniboss') sprite = bigCowSprite;
     else sprite = cowSprites[cow.sprite % 4];
     sprites.push({ x: cow.x, y: cow.y, dist, sprite, size: cow.size, cow, isBoss: false });
   }
@@ -1509,6 +1583,13 @@ function render() {
     if (dist > 15) continue;
     sprites.push({ x: p.x, y: p.y, dist, sprite: null, size: p.size, cow: { hitFlash: 0 }, isBoss: false, blood: true, particle: p });
   }
+  for (const p of pickups) {
+    const dx = p.x - posX, dy = p.y - posY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 20) continue;
+    sprites.push({ x: p.x, y: p.y, dist, sprite: null, size: 0.35, cow: { hitFlash: 0 }, isBoss: false, pickup: p });
+  }
+
   sprites.sort((a, b) => b.dist - a.dist);
   const invDet = 1 / (planeX * dirY - dirX * planeY);
 
@@ -1534,6 +1615,27 @@ function render() {
       continue;
     }
 
+    if (sp.pickup) {
+      const screenX = ((W / 2) * (1 + transformX / transformY)) | 0;
+      const size = Math.max(4, (Math.abs((H / transformY) | 0) * sp.size) | 0);
+      const screenY = (H / 2 + bobY + shakeY + Math.sin(sp.pickup.bob) * 4) | 0;
+      const pt = PICKUP_TYPES[sp.pickup.type];
+      const col = pt.color;
+      const r = parseInt(col.slice(1,3), 16);
+      const g = parseInt(col.slice(3,5), 16);
+      const b = parseInt(col.slice(5,7), 16);
+      for (let y = screenY - size; y < screenY + size; y++) {
+        if (y < 0 || y >= H) continue;
+        for (let x = screenX - size; x < screenX + size; x++) {
+          if (x < 0 || x >= W) continue;
+          if (wallDepth[x] < transformY) continue;
+          const pulse = 0.7 + 0.3 * Math.sin(sp.pickup.bob * 2);
+          pixelBuffer[y * W + x] = (255 << 24) | ((b * pulse) << 16) | ((g * pulse) << 8) | (r * pulse);
+        }
+      }
+      continue;
+    }
+
     const spriteScreenX = ((W / 2) * (1 + transformX / transformY)) | 0;
     const spriteHeight = Math.abs((H / transformY) | 0) * sp.size | 0;
     const spriteWidth = spriteHeight;
@@ -1545,6 +1647,7 @@ function render() {
     const shadeMul = ((Math.max(0.2, 1 - sp.dist / 25)) * 256) | 0;
     const hitFlash = sp.cow.hitFlash > 0;
     const isBoss = sp.isBoss;
+    const isMiniBoss = sp.cow.type === 'miniboss';
     const x0 = Math.max(0, drawStartX);
     const x1 = Math.min(W, drawEndX);
     const y0 = Math.max(0, drawStartY);
@@ -1563,6 +1666,7 @@ function render() {
         let b = (((texel >> 16) & 0xFF) * shadeMul) >> 8;
         if (hitFlash) { r = Math.min(255, r + 180); g = Math.min(255, g + 80); b = Math.min(255, b + 80); }
         if (isBoss) { r = Math.min(255, r + 40); g = Math.min(255, g + 40); b = Math.min(255, b + 40); }
+        if (isMiniBoss) { r = Math.min(255, r + 60); g = Math.max(0, g - 20); b = Math.max(0, b - 20); }
         pixelBuffer[y * W + x] = (255 << 24) | (b << 16) | (g << 8) | r;
       }
     }
@@ -1593,6 +1697,11 @@ function update(dt) {
       player.comboCount = 0;
       document.getElementById('combo-display').style.display = 'none';
     }
+  }
+
+  if (player.reloading) {
+    player.reloadTimer -= dt;
+    if (player.reloadTimer <= 0) finishReload();
   }
 
   let moveX = 0, moveY = 0;
@@ -1629,7 +1738,28 @@ function update(dt) {
   if (keys['arrowright']) rotatePlayer(player.rotSpeed * dt);
   if (keys[' ']) shoot();
 
-  // Vacas
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    const p = pickups[i];
+    p.bob += 0.1 * dt;
+    if (Math.hypot(p.x - player.x, p.y - player.y) < 0.9) {
+      const pt = PICKUP_TYPES[p.type];
+      if (pt.ammo) {
+        player.reserveAmmo = Math.min(player.maxReserveAmmo, player.reserveAmmo + pt.ammo);
+        addKillFeed(`🔫 +${pt.ammo} munição`);
+      }
+      if (pt.heal) {
+        player.health = Math.min(player.maxHealth, player.health + pt.heal);
+        addKillFeed(`❤️ +${pt.heal} vida`);
+      }
+      if (pt.explosives) {
+        player.explosives = Math.min(player.maxExplosives, player.explosives + pt.explosives);
+        addKillFeed(`💣 +1 explosivo`);
+      }
+      pickups.splice(i, 1);
+      updateHUD();
+    }
+  }
+
   for (const cow of cows) {
     if (!cow.alive) continue;
     cow.hitFlash = Math.max(0, cow.hitFlash - dt);
@@ -1658,9 +1788,9 @@ function update(dt) {
       if (map[ny | 0][nx | 0] === 0) { cow.x = nx; cow.y = ny; }
       else cow.wanderTimer = 0;
     }
-    if (dist < 1.2 && cow.attackCooldown <= 0) {
-      player.health -= cow.type === 'big' ? 15 : 8;
-      cow.attackCooldown = 45;
+    if (dist < COW_ATTACK_RANGE && cow.attackCooldown <= 0) {
+      player.health -= cow.damage || 8;
+      cow.attackCooldown = COW_ATTACK_COOLDOWN;
       flashDamage();
       player.screenShake = Math.max(player.screenShake, 6);
       updateHUD();
@@ -1669,7 +1799,6 @@ function update(dt) {
     if (cow.attackCooldown > 0) cow.attackCooldown -= dt;
   }
 
-  // Boss
   if (boss && boss.alive) {
     const btype = boss.type;
     boss.hitFlash = Math.max(0, boss.hitFlash - dt);
@@ -1717,7 +1846,7 @@ function update(dt) {
     }
     if (boss.attackCooldown > 0) boss.attackCooldown -= dt;
     if (dist < 2.8 && boss.chargeTimer <= 0 && boss.chargeCooldown < btype.chargeCooldown - 10) {
-      player.health -= btype.contactDamage;
+      player.health -= boss.damage || btype.contactDamage;
       boss.chargeCooldown = btype.chargeCooldown - 10;
       flashDamage();
       player.screenShake = Math.max(player.screenShake, 12);
@@ -1752,8 +1881,8 @@ function update(dt) {
     if (p.life <= 0) bloodParticles.splice(i, 1);
   }
 
-  if (player.health < player.maxHealth && player.health > 0) {
-    player.health = Math.min(player.maxHealth, player.health + 0.02 * dt);
+  if (player.health < 30 && player.health > 0) {
+    player.health = Math.min(30, player.health + 0.005 * dt);
   }
 }
 
@@ -1769,6 +1898,9 @@ function updateHUD() {
   document.getElementById('cow-count').textContent = aliveCows;
   document.getElementById('kill-count').textContent = player.kills;
   document.getElementById('boss-count').textContent = player.bossKills;
+  document.getElementById('ammo-text').textContent = `${player.ammo}/${player.reserveAmmo}`;
+  document.getElementById('ammo-bar').style.width = `${(player.ammo / player.maxAmmo) * 100}%`;
+  document.getElementById('explosive-text').textContent = player.explosives;
 }
 function showMessage(text, duration = 2000) {
   const el = document.getElementById('message');
@@ -1807,13 +1939,20 @@ function startGame() {
   player.comboTimer = 0;
   player.stamina = 100;
   player.screenShake = 0;
+  player.ammo = 30;
+  player.reserveAmmo = 60;
+  player.reloading = false;
+  player.reloadTimer = 0;
+  player.explosives = 2;
   cows.length = 0;
   boss = null; bossActive = false;
   bossProjectiles = [];
   bossIndex = 0;
   bloodParticles.length = 0;
   bloodDecals.length = 0;
+  pickups.length = 0;
   currentWave = 0;
+  waveDifficulty = 1;
   document.getElementById('boss-bar').style.display = 'none';
   document.getElementById('combo-display').style.display = 'none';
   killFeedEl.innerHTML = '';
